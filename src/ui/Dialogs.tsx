@@ -6,7 +6,7 @@ import type { CloseReport } from '../engine/engine';
 import type { GameState } from '../engine/types';
 import { lampsOf, useStore } from '../store';
 import type { PlaceId } from '../world/World';
-import { Dialog, Icon, KolamArt, Pick } from './bits';
+import { Dialog, Icon, KolamArt, Pick, plural, Switch } from './bits';
 
 const PLACES: { id: PlaceId; name: string; line: string; needs?: 'swing' | 'land' }[] = [
   { id: 'banyan', name: 'Under the banyan', line: 'Shade and rustling leaves' }, { id: 'pond', name: 'By the lotus pond', line: 'Slow water' }, { id: 'thinnai', name: 'On the thinnai', line: 'The front bench, next to Paatti' },
@@ -17,6 +17,7 @@ export function Dialogs({ g, startFocus }: { g: GameState; startFocus: (p: Place
   const s = useStore(); const close = () => s.set({ dialog: null, focusPlace: null, focusTask: null }); const d = s.dialog;
   return (
     <>
+      {d === 'checkin' && <Checkin g={g} close={close} />}
       {d === 'focus' && <FocusBox g={g} close={close} start={startFocus} />}
       {d === 'goaldone' && <Dialog title="Goal done" onClose={close}><p>You finished every step of “{g.goal.title}”. That’s 150 points, and a finished goal doubles what the harvest pays.</p><p>There’s still time this season. You can add stretch steps in the Goals tab, and they’ll keep counting as goal work.</p><footer className="row"><button className="btn main" onClick={close}>Keep growing</button><button className="btn" onClick={() => { close(); s.set({ tab: 'goals', open: true, view: 'home' }); }}>Add a stretch step</button></footer></Dialog>}
     </>
@@ -31,6 +32,17 @@ function FocusBox({ g, close, start }: { g: GameState; close: () => void; start:
       <fieldset className="places"><legend>Where to sit</legend><div>{PLACES.map((x) => { const no = !!x.needs && !E.owns(g, x.needs); return <label key={x.id} className={p === x.id ? 'on' : ''}><input type="radio" name="place" disabled={no} checked={p === x.id} onChange={() => setP(x.id)} /><b>{x.name}</b><span>{no || !x.needs ? x.line : x.id === 'swing' ? 'Back and forth' : 'Your own quiet island'}</span></label>; })}</div></fieldset>
       <Pick label="For how long" value={m} set={setM} options={[[15, '15 minutes'], [25, '25 minutes'], [50, '50 minutes']]} />
       <footer className="row"><button className="btn main big" onClick={() => start(p, m, open.find((l) => l.id === task)?.title ?? '', task || undefined)}>Start {m} minutes</button></footer>
+    </Dialog>
+  );
+}
+
+function Checkin({ g, close }: { g: GameState; close: () => void }) {
+  const s = useStore(); const w = E.weekOf(g.season.day), prev = g.weekGoals.find((x) => x.week === w - 1), now = g.weekGoals.find((x) => x.week === w); const [v, setV] = useState(now?.title ?? ''); const last = g.season.results.filter((r) => E.weekOf(r.day) === w - 1); const full = last.filter((r) => r.outcome === 'full').length;
+  return (
+    <Dialog title={`Paatti asks about week ${w}`} onClose={close}>
+      {w > 1 && <p>{full >= 5 ? `${full} full days last week. The field shows it.` : full ? `${plural(full, 'full day')} last week. That fed the field.` : 'Last week was a hard one. This one starts clean.'}</p>}
+      {prev && <Switch on={prev.done} set={() => s.toggleWeekGoal(prev.week)}>Did you finish “{prev.title}”?</Switch>}
+      <form onSubmit={(e) => { e.preventDefault(); if (!v.trim()) return; s.setWeekGoal(v); close(); s.toast('This week’s goal is set.'); }}><label className="field">What should be done by the end of this week?<input autoFocus value={v} onChange={(e) => setV(e.target.value)} maxLength={120} placeholder="Finish chapters 1 to 3" /></label><footer className="row"><button className="btn main" disabled={!v.trim()}>Set goal</button></footer></form>
     </Dialog>
   );
 }
