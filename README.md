@@ -51,3 +51,7 @@ The site picks a graphics level from your graphics chip: Light, Balanced or Full
 | `src/ui` | The planner, dialogs and on-screen controls, in React. |
 
 Run the tests with `npm test`.
+
+## Licence
+
+[MIT](LICENSE)
