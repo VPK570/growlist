@@ -1,0 +1,29 @@
+name: Something is broken
+description: The list, the rules or the farm did something wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Say what you did, what you saw, and what you expected. A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Chrome 142 on Windows 11
+    validations:
+      required: true
+  - type: dropdown
+    id: graphics
+    attributes:
+      label: Graphics level
+      description: Find it in Settings.
+      options: [Automatic, Full, Balanced, Light, The farm doesn't show]
+  - type: textarea
+    id: console
+    attributes:
+      label: Messages in the browser console
+      render: text
