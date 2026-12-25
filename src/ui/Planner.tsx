@@ -1,18 +1,17 @@
 import { useState } from 'react';
 import { longDate, shortDate, today } from '../engine/dates';
 import * as E from '../engine/engine';
-import { FERTILIZER_DAYS, jobFor, RICE, SEASON_DAYS } from '../engine/plan';
-import { SHOP } from '../engine/shop';
-import type { GameState, ShopId } from '../engine/types';
-import { field, lampsOf, useStore, type Tab } from '../store';
-import { fieldText } from '../engine/params';
+import { jobFor, SEASON_DAYS } from '../engine/plan';
+import type { GameState, PlotId, ShopId } from '../engine/types';
+import { lampsOf, useStore, type Tab } from '../store';
 import { Icon, KolamArt, plural } from './bits';
 import { Goals } from './Goals';
 import { Habits } from './Lamps';
 import { AddStrip, Strip } from './Strips';
+import { BuyButton, Trouble } from './Shop';
 
-export interface Hands { toggle: (kind: 'task' | 'habit', id: string) => void; buy: (id: ShopId) => void; click: () => void }
-const TABS: [Tab, string][] = [['today', 'Today'], ['habits', 'Habits'], ['goals', 'Goals'], ['farm', 'Farm'], ['kolams', 'Kolams']];
+export interface Hands { toggle: (kind: 'task' | 'habit', id: string) => void; /** False when it could not be bought. */ buy: (id: ShopId, plot?: PlotId) => boolean; /** Shows something from the shop: on the farmer or on the farm. */ see: (id: ShopId, plot?: PlotId) => void; click: () => void }
+const TABS: [Tab, string][] = [['today', 'Today'], ['habits', 'Habits'], ['goals', 'Goals'], ['kolams', 'Kolams']];
 
 export function Planner({ g, hands }: { g: GameState; hands: Hands }) {
   const tab = useStore((s) => s.tab), set = useStore((s) => s.set), open = useStore((s) => s.open);
@@ -20,9 +19,10 @@ export function Planner({ g, hands }: { g: GameState; hands: Hands }) {
     <section className={`planner ${open ? '' : 'shut'}`} aria-label="Planner">
       <nav className="tabs" aria-label="Planner sections">
         {TABS.map(([id, name]) => <button key={id} aria-current={tab === id && open ? 'page' : undefined} onClick={() => { hands.click(); set({ tab: id, open: true }); }}>{name}</button>)}
+        <button aria-haspopup="dialog" onClick={() => { hands.click(); set({ dialog: 'farm' }); }}>Farm</button>
         <button className="fold" aria-expanded={open} aria-label={open ? 'Hide planner' : 'Show planner'} onClick={() => set({ open: !open })}><Icon n={open ? 'down' : 'up'} /></button>
       </nav>
-      {open && (tab === 'today' ? <Today g={g} hands={hands} /> : <div className="page" key={tab}>{tab === 'habits' ? <Habits g={g} hands={hands} /> : tab === 'goals' ? <Goals g={g} /> : tab === 'farm' ? <Farm g={g} hands={hands} /> : <Kolams g={g} />}</div>)}
+      {open && (tab === 'today' ? <Today g={g} hands={hands} /> : <div className="page" key={tab}>{tab === 'habits' ? <Habits g={g} hands={hands} /> : tab === 'goals' ? <Goals g={g} /> : <Kolams g={g} />}</div>)}
     </section>
   );
 }
@@ -86,37 +86,6 @@ function AskName() {
   return <form className="ask-name" onSubmit={(e) => { e.preventDefault(); if (v.trim()) s.nameFarmer(v); }}><label className="field">What’s your farmer’s name?<input value={v} onChange={(e) => setV(e.target.value)} maxLength={32} autoComplete="off" /></label><div className="row"><button className="btn small" disabled={!v.trim()}>Save</button><button type="button" className="btn small" onClick={() => s.nameFarmer('')}>Skip</button></div></form>;
 }
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
-
-function Trouble({ g, buy }: { g: GameState; buy: (id: ShopId) => void }) {
-  if (!g.season.attacks.pests) return null;
-  return <div className="trouble" role="status"><p><b>Pests are on the crop.</b> Pesticide clears them and saves some of the patches they got into.</p><BuyButton g={g} id="pesticide" buy={buy} label="Buy pesticide" /></div>;
-}
-function BuyButton({ g, id, buy, label = 'Buy' }: { g: GameState; id: ShopId; buy: (id: ShopId) => void; label?: string }) {
-  const c = E.canBuy(g, id), it = SHOP.find((x) => x.id === id)!; return <button className="btn small" disabled={!c.ok} onClick={() => buy(id)} aria-label={`${label === 'Buy' ? `Buy ${it.name}` : label}, ${it.price} points`}>{c.ok ? <>{label === 'Buy' ? '' : `${label} `}<Icon n="coin" s={17} />{it.price}</> : c.why}</button>;
-}
-
-function Farm({ g, hands }: { g: GameState; hands: Hands }) {
-  const s = useStore(); const se = g.season; const next = FERTILIZER_DAYS.find((d) => d >= se.day); const pts = E.balance(g);
-  return (
-    <>
-      <h1>Your farm</h1><p className="lead">{fieldText(field(g), E.closedDays(se))}</p>
-      <dl className="stats">
-        <div><dt>Points</dt><dd><Icon n="coin" />{pts}</dd></div>
-        <div><dt>Lives</dt><dd><span className="live"><Icon n="ear" s={26} /></span>{se.lives} of {E.RULES.lives}</dd></div>
-        <div><dt>Fertilizer</dt><dd><Icon n="bag" />{g.bags}</dd></div>
-        <div><dt>Rest days</dt><dd><Icon n="moon" />{se.tokens}</dd></div>
-      </dl>
-      <div className="streak"><span>{[1, 2, 3, 4, 5, 6].map((i) => <i key={i} className={i <= se.streak ? 'on' : ''}><Icon n="lamp" s={24} /></i>)}</span><p>{plural(se.streak, 'day')} of work in a row. Six in a row earns 30 points and a rest day.</p></div>
-      {se.tokens > 0 && <label className="switch"><span>Rest today<small>Uses one rest day, unless you finish a day of work anyway. The farm stands still and harvest comes one day later.</small></span><input type="checkbox" role="switch" checked={!!se.restPlanned} onChange={(e) => s.planRest(e.target.checked)} /></label>}
-      {next && <p className="note"><Icon n="bag" />{next === se.day ? (g.bags ? 'The crop needs fertilizer today, and you have a bag. It gets used by itself.' : 'The crop needs fertilizer today. With no bag, pests get into a few patches.') : `The crop next needs fertilizer on day ${next}.`}</p>}
-      <Trouble g={g} buy={hands.buy} />
-      {(['care', 'farm', 'joy'] as const).map((k) => <section key={k} className="shop"><h2>{{ care: 'Supplies', farm: 'Grow the farm', joy: 'Company and colour' }[k]}</h2>{SHOP.filter((x) => x.group === k).map((x) => <div key={x.id} className={`item ${E.owns(g, x.id) ? 'owned' : ''}`}><div><h3>{x.name}</h3><p>{x.text}</p></div><BuyButton g={g} id={x.id} buy={hands.buy} /></div>)}</section>)}
-      <h2>The 30-day plan</h2>
-      <ol className="plan">{RICE.map((r) => { const j = se.jobs[r.day], closed = r.day <= E.closedDays(se); return <li key={r.day} className={closed ? (j?.credit === 1 ? 'full' : j?.credit ? 'half' : 'none') : r.day === se.day ? 'now' : ''}><b>{r.day}</b><span>{r.job}</span><small>{closed ? (j?.credit === 1 ? 'done' : j?.credit ? `${Math.round(j.credit * 100)}% done` : r.type === 'milestone' ? 'waiting' : 'missed') : r.day === se.day ? 'today' : ''}</small></li>; })}</ol>
-      <details><summary>Where the points came from</summary><ul className="ledger">{[...g.ledger].reverse().slice(0, 60).map((e) => <li key={e.id}><span>{e.reason}<small>Season {e.season}, day {e.day}</small></span><b>{e.amount > 0 ? '+' : ''}{e.amount}</b></li>)}</ul></details>
-    </>
-  );
-}
 
 const BADGES: [string, string, string][] = [['first', 'First kolam', 'Finish everything on one day'], ['streak', 'Six in a row', 'Six days of work running'], ['halfway', 'Halfway', 'Reach day 15 with a job done'], ['goal', 'Goal done', 'Finish every step of a monthly goal'], ['harvest', 'First harvest', 'Bring in a crop'], ['golden', 'Golden field', 'Harvest with a yield of 90% or more']];
 function Kolams({ g }: { g: GameState }) {

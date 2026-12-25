@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BEARDS, BOTTOMS, CLOTH, DEFAULT_LOOK, EXTRAS, GENDERS, HAIRS, HAIR_COLOURS, SKINS, TOPS, change, choices, migrateLook, startLook, takeOff, wear } from './look';
+import { SHOP } from './shop';
 import type { Gender, Look } from './types';
 
 const old = (p: object = {}) => ({ skin: 1, hair: 1, hairColour: 0, outfit: 0, outfitColour: 0, extra: 0, ...p });
@@ -21,7 +22,7 @@ describe('what can be chosen', () => {
     expect(choices(HAIRS, 'woman')).toEqual(['bun', 'braid', 'free', 'doubleBraid']);
     expect(choices(HAIRS, 'man')).toEqual(['sidePart', 'slicked', 'curly', 'longTied']);
     expect(choices(BOTTOMS, 'woman')).toEqual(['saree', 'halfSaree']); expect(choices(TOPS, 'man')).toEqual(['shirt', 'tshirt']); expect(choices(BEARDS, 'woman')).toEqual(['none']);
-    for (const list of [HAIRS, BEARDS, TOPS, BOTTOMS, EXTRAS]) expect(choices(list as typeof HAIRS, 'any')).toEqual(Object.keys(list));
+    for (const list of [HAIRS, BEARDS, TOPS, BOTTOMS, EXTRAS]) expect(choices(list as typeof HAIRS, 'any', SHOP.map((x) => x.id))).toEqual(Object.keys(list));
   });
   it('offers the agreed colours', () => {
     for (const id of ['saree', 'halfSaree'] as const) expect(BOTTOMS[id].colours).toEqual(['pink', 'white', 'green', 'blue']);
