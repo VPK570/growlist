@@ -18,7 +18,7 @@ export const SHOP: ShopItem[] = [
   { id: 'hens', name: 'Hens', price: 90, group: 'joy', once: true, text: 'Three hens that peck around the yard.' },
   { id: 'colours', name: 'Kolam powders', price: 100, group: 'joy', once: true, text: 'Finished kolams fill with colour.' },
   { id: 'lanterns', name: 'Lantern string', price: 120, group: 'joy', once: true, text: 'Warm lanterns from the house to the banyan.' },
-  { id: 'dog', name: 'Village dog', price: 140, group: 'joy', once: true, text: 'Follows you when you walk around.' },
+  { id: 'dog', name: 'Village dog', price: 140, group: 'joy', once: true, text: 'Follows your farmer around the farm.' },
   { id: 'swing', name: 'Banyan swing', price: 160, group: 'joy', once: true, text: 'A rope swing, and a new place to focus.' },
   { id: 'peacock', name: 'Peacock', price: 250, group: 'joy', once: true, text: 'Visits the field and opens its tail when the kolam is finished.' },
 ];

@@ -11,7 +11,6 @@ const I: Record<string, ReactNode> = {
   off: <><path d="M4 9.500v5h3.500L12 18.500v-13L7.5 9.500Z" fill="currentColor" stroke="none" /><path d="m16 9.5 5 5M21 9.500l-5 5" /></>,
   gear: <><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.600l2.2 2.200M16.2 16.200l2.2 2.200M18.4 5.600l-2.2 2.200M7.8 16.200l-2.2 2.2" /></>,
   camera: <><path d="M4 8h3.500L9 5.500h6L16.5 8H20v11H4Z" /><circle cx="12" cy="13" r="3.5" /></>,
-  walk: <><circle cx="13" cy="4.5" r="1.9" fill="currentColor" stroke="none" /><path d="M9 21l2.5-6L9.5 12l1-5 3 2.5 3.5 1M14 21l-1.5-5.500M10.5 7 7 9.500l-.5 3.5" /></>,
   focus: <><path d="M12 21v-7M12 14c-5 .8-8-2-7.5-6C6 5 9 3.5 12 3.500S18 5 19.5 8c.5 4-2.5 6.8-7.5 6Z" /><path d="M8 21h8" /></>,
   plus: <path d="M12 5v14M5 12h14" />, minus: <path d="M5 12h14" />, x: <path d="m6 6 12 12M18 6 6 18" />, tick: <path d="m5 12.5 4.5 4.500L19 7.5" />,
   trash: <path d="M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5" />, pen: <path d="M5 19h3.500L19 8.5 15.5 5 5 15.500Z" />, link: <path d="M12 20V9M12 9c0-3.5 2-5.5 6-6 0 4-2 6-6 6ZM12 14c-3.5 0-5.5-2-6-5.5 3.5 0 6 2 6 5.500Z" />,
