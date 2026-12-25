@@ -9,6 +9,7 @@ import type { World } from '../world/World';
 import { Dialog, Icon, Pick, plural, Switch } from './bits';
 import { FocusBox } from './Focus';
 import { PauseBox } from './Pause';
+import { Reminders } from './Reminders';
 import { Looks, Restore } from './Setup';
 
 export function Dialogs({ g, world }: { g: GameState; world: RefObject<World | null> }) {
@@ -58,6 +59,7 @@ function SettingsBox({ g, close }: { g: GameState; close: () => void }) {
       <label className="range">Veena music<input type="range" min={0} max={1} step={0.05} value={x.music} onChange={(e) => set({ music: +e.target.value })} /></label>
       <h3>Your day</h3>
       <p className="hint">Each day closes by itself at midnight. To pause the farm, use the button beside your lives.</p>
+      <Reminders />
       <h3>The world</h3>
       <Pick label="The sky follows" value={x.sky} set={(v) => set({ sky: v })} options={[['tasks', 'My progress today'], ['clock', 'The real time']]} />
       <Pick label="Graphics" value={x.quality} set={(v) => set({ quality: v })} options={[['auto', 'Automatic'], ['full', 'Full'], ['balanced', 'Balanced'], ['light', 'Light']]} />

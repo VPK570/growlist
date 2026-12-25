@@ -12,6 +12,8 @@ import { sound } from './audio/audio';
 export interface Settings {
   sound: boolean; volume: number; music: number;
   sky: 'tasks' | 'clock'; quality: 'auto' | Quality; motion: 'system' | 'full' | 'reduced'; theme: 'dark' | 'light';
+  /** Notifications while the site is open. Off until the person turns them on. */
+  reminders?: boolean;
 }
 const DEFAULTS: Settings = { sound: false, volume: 0.8, music: 0.7, sky: 'tasks', quality: 'auto', motion: 'system', theme: 'dark' };
 
