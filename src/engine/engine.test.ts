@@ -181,7 +181,7 @@ describe('harvest and goal', () => {
 });
 
 import { kolam, strandSpans } from './kolam';
-
+import { fieldAfter } from './params';
 describe('kolam', () => {
   it('is the same every time for a day, and different between days', () => {
     expect(kolam(48)).toBe(kolam(48));
@@ -202,5 +202,19 @@ describe('kolam', () => {
       expect(gap).toBeLessThan(0.12);
       expect(touch).toBeGreaterThan(0.03);
     }
+  });
+});
+describe('field', () => {
+  it('previews a full season on day 1', () => {
+    const s = game().season;
+    expect(fieldAfter(s, 0).plough).toBe(0);
+    expect(fieldAfter(s, 7).planted).toBe(1);
+    expect(fieldAfter(s, 28).gold).toBeGreaterThan(0.95);
+    expect(fieldAfter(s, 30).cut).toBe(1);
+  });
+  it('a careless month grows a shorter crop', () => {
+    let a = game(), b = game();
+    for (let i = 0; i < 18; i++) { a = full(a).s; b = (i % 2 ? half(b) : full(b)).s; }
+    expect(fieldAfter(b.season, 18).height).toBeLessThan(fieldAfter(a.season, 18).height);
   });
 });
