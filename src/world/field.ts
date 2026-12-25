@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { SceneParams } from '../engine/params';
-import { rng } from '../engine/kolam';
+import { kolam as makeKolam, rng, strandSpans } from '../engine/kolam';
 import { Batch, box, cap, cyl, ico, lathe, limb, rbox, rough, sph, torus, type V3 } from './geo';
 import { G, NOISE, SHARED, WIND, leafMaterial, patch, solidMaterial } from './glsl';
-import { FIELD, FLOOR, KOLAM, NURSERY, RX, RZ, WELL, rim } from './map';
+import { FIELD, FLOOR, KOLAM, KOLAM_R, NURSERY, RX, RZ, WELL, rim } from './map';
 import { waterMaterial } from './island';
 
 export const LANES = 5;
@@ -315,5 +315,67 @@ export class Farm {
 }
 
 export function shadow(m: THREE.Mesh) { m.castShadow = true; m.receiveShadow = true; }
+
+/** The day's kolam on the ground. Its line grows with the share of tasks done. */
+export class Kolam3D {
+  group = new THREE.Group();
+  private mesh?: THREE.Mesh; private fill?: THREE.Mesh;
+  private seed = -1;
+  progress = { value: 0 }; fade = { value: 1 }; colour = { value: 0 };
+  tip = new THREE.Vector3();
+  private path: { x: number; z: number; t: number }[] = [];
+  constructor() { this.group.position.set(KOLAM[0], 0.045, KOLAM[1]); this.group.rotation.y = 0.12; }
+  set(seed: number) {
+    if (seed === this.seed) return;
+    this.seed = seed;
+    this.group.clear(); this.mesh?.geometry.dispose(); this.fill?.geometry.dispose();
+    const k = makeKolam(seed), spans = strandSpans(k), R = KOLAM_R, W = 0.05;
+    const pos: number[] = [], at: number[] = [], side: number[] = [], idx: number[] = [];
+    this.path = [];
+    k.strands.forEach((s, si) => {
+      const n = s.length, sp = spans[si]; let acc = 0; const total = s.reduce((a, p, i) => a + (i ? Math.hypot(p[0] - s[i - 1][0], p[1] - s[i - 1][1]) : 0), 0);
+      const base = pos.length / 3;
+      for (let i = 0; i < n; i++) {
+        const a = s[(i - 1 + n - 1) % (n - 1)], b = s[(i + 1) % (n - 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+        if (i) acc += Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]);
+        const t = sp.start + (sp.end - sp.start) * (acc / total);
+        this.path.push({ x: s[i][0] * R, z: s[i][1] * R, t });
+        for (const q of [-1, 1]) { pos.push(s[i][0] * R - (dy / l) * W * q, 0, s[i][1] * R + (dx / l) * W * q); at.push(t); side.push(q); }
+        if (i) { const v = base + i * 2; idx.push(v - 2, v, v - 1, v - 1, v, v + 1); }
+      }
+    });
+    for (const [x, y] of k.dots) { const c = pos.length / 3; pos.push(x * R, 0.002, y * R); at.push(-1); side.push(0); for (let i = 0; i <= 10; i++) { const a = (i / 10) * 6.2832; pos.push(x * R + Math.cos(a) * 0.062, 0.002, y * R + Math.sin(a) * 0.062); at.push(-1); side.push(0.6); if (i) idx.push(c, c + i + 1, c + i); } }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aL', new THREE.Float32BufferAttribute(at, 1)); g.setAttribute('aS', new THREE.Float32BufferAttribute(side, 1)); g.setIndex(idx);
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: { ...G, uP: this.progress, uF: this.fade }, transparent: true, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      vertexShader: 'attribute float aL,aS; varying float vL,vS; varying vec3 vP; void main(){ vL=aL; vS=aS; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
+      fragmentShader: SHARED + NOISE + `varying float vL,vS; varying vec3 vP; uniform float uP,uF; void main(){
+        if(vL>uP) discard; float n=vn(vP.xz*26.); float a=smoothstep(1.,.62,abs(vS))*(.82+.3*n);
+        vec3 base=vec3(.98,.95,.88)*(uSkyMid*.35+uSunCol*.62+.2); float tip=vL<0.?0.:smoothstep(.035,0.,uP-vL)*step(.001,uP)*step(uP,.999);
+        vec3 c=base+vec3(1.,.72,.25)*tip*2.2+base*uNight*.85; float gone=smoothstep(uF-.25,uF+.02,vn(vP.xz*3.)*.9); a*=1.-gone;
+        gl_FragColor=vec4(c,a*(vL<0.?.92:1.)); }`,
+    }));
+    this.mesh.renderOrder = 1;
+    // powder colours around each dot
+    const fb: number[] = [], fc: number[] = [], fi: number[] = [];
+    const pal = ['#d42a4a', '#ffc21a', '#2f8f3a', '#e0399a', '#2c8f9e', '#ff8a1f'].map((c) => new THREE.Color(c));
+    for (const [x, y] of k.dots) { const c = fb.length / 3, col = pal[Math.round(Math.hypot(x, y) * 7) % pal.length], r = 0.235 * (R / 2.7); fb.push(x * R, -0.004, y * R); fc.push(col.r, col.g, col.b, 1); for (let i = 0; i <= 14; i++) { const a = (i / 14) * 6.2832; fb.push(x * R + Math.cos(a) * r, -0.004, y * R + Math.sin(a) * r); fc.push(col.r, col.g, col.b, 0.25); if (i) fi.push(c, c + i + 1, c + i); } }
+    const f = new THREE.BufferGeometry(); f.setAttribute('position', new THREE.Float32BufferAttribute(fb, 3)); f.setAttribute('aC', new THREE.Float32BufferAttribute(fc, 4)); f.setIndex(fi);
+    this.fill = new THREE.Mesh(f, new THREE.ShaderMaterial({
+      uniforms: { ...G, uK: this.colour, uF: this.fade }, transparent: true, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+      vertexShader: 'attribute vec4 aC; varying vec4 vC; varying vec3 vP; void main(){ vC=aC; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
+      fragmentShader: SHARED + NOISE + 'varying vec4 vC; varying vec3 vP; uniform float uK,uF; void main(){ float n=vn(vP.xz*30.); gl_FragColor=vec4(vC.rgb*(uSkyMid*.4+uSunCol*.7+.1)*(.8+.4*n),smoothstep(0.,.5,vC.a+n*.3)*uK*uF*.92); }',
+    }));
+    this.group.add(this.fill, this.mesh);
+  }
+  /** World position of the drawing tip, for sparks and the farmer's hand. */
+  tipAt(p: number): THREE.Vector3 {
+    let q = this.path[0];
+    for (const s of this.path) { if (s.t <= p) q = s; else break; }
+    this.tip.set(q?.x ?? 0, 0.05, q?.z ?? 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.group.rotation.y).add(this.group.position);
+    return this.tip;
+  }
+}
 
 export { leafMaterial, rim };
