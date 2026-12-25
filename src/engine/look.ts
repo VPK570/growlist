@@ -1,14 +1,17 @@
-import type { BeardId, BottomId, ClothColour, ExtraId, Garment, Gender, HairColourId, HairId, Look, SkinId, TopId } from './types';
+import { shopItem } from './shop';
+import type { BeardId, BottomId, ClothColour, DressId, ExtraId, Garment, Gender, HairColourId, HairId, Look, OrnamentId, ShopId, SkinId, TopId } from './types';
 
 /** `for` says which list an item is on. The third option, 'any', gets both lists. */
-interface Item { name: string; for: readonly ('woman' | 'man')[] }
+interface Item { name: string; for: readonly ('woman' | 'man')[]; /** Only offered once it is bought. Everything else is free. */ sold?: true }
 export interface GarmentItem extends Item { colours: readonly ClothColour[] }
 /** Two extras in the same slot replace each other; different slots are worn together. */
-export type ExtraSlot = 'flower' | 'ears' | 'bindi' | 'glasses' | 'shoulder' | 'wrist' | 'bangles';
+export type ExtraSlot = 'flower' | 'ears' | 'bindi' | 'glasses' | 'shoulder' | 'wrist' | 'bangles' | 'neck' | 'forehead' | 'kaappu';
 export interface ExtraItem extends Item { slot: ExtraSlot; /** These people always wear it. */ always?: readonly Gender[] }
 
 const W = ['woman'] as const, M = ['man'] as const, BOTH = ['woman', 'man'] as const;
 const SAREE = ['pink', 'white', 'green', 'blue'] as const, SHIRT = ['pink', 'white', 'green', 'blue', 'gold', 'red'] as const;
+/** Something from the shop. Its name comes from the price list there. */
+const sold = (id: DressId | OrnamentId) => ({ name: shopItem(id).name, sold: true as const });
 
 export const GENDERS: Record<Gender, { name: string }> = { woman: { name: 'Woman' }, man: { name: 'Man' }, any: { name: 'Mix of both' } };
 export const SKINS: Record<SkinId, { name: string; hex: string }> = {
@@ -25,14 +28,16 @@ export const HAIRS: Record<HairId, Item> = {
   sidePart: { name: 'Side part', for: M }, slicked: { name: 'Slicked back', for: M }, curly: { name: 'Curly', for: M }, longTied: { name: 'Long and tied', for: M },
 };
 export const BEARDS: Record<BeardId, Item> = { none: { name: 'Clean-shaven', for: BOTH }, moustache: { name: 'Moustache', for: M }, stubble: { name: 'Stubble', for: M }, full: { name: 'Full beard', for: M } };
-export const TOPS: Record<TopId, GarmentItem> = { blouse: { name: 'Blouse', for: W, colours: ['gold', 'white', 'red'] }, shirt: { name: 'Shirt', for: M, colours: SHIRT }, tshirt: { name: 'T-shirt', for: M, colours: SHIRT } };
-export const BOTTOMS: Record<BottomId, GarmentItem> = { saree: { name: 'Saree', for: W, colours: SAREE }, halfSaree: { name: 'Half saree', for: W, colours: SAREE }, veshti: { name: 'Veshti', for: M, colours: SHIRT }, lungi: { name: 'Lungi', for: M, colours: SHIRT } };
+export const TOPS: Record<TopId, GarmentItem> = { blouse: { name: 'Blouse', for: W, colours: ['gold', 'white', 'red'] }, shirt: { name: 'Shirt', for: M, colours: SHIRT }, tshirt: { name: 'T-shirt', for: M, colours: SHIRT }, jubba: { ...sold('jubba'), for: M, colours: SHIRT } };
+export const BOTTOMS: Record<BottomId, GarmentItem> = { saree: { name: 'Saree', for: W, colours: SAREE }, halfSaree: { name: 'Half saree', for: W, colours: SAREE }, veshti: { name: 'Veshti', for: M, colours: SHIRT }, lungi: { name: 'Lungi', for: M, colours: SHIRT },
+  silkSaree: { ...sold('silkSaree'), for: W, colours: ['red', 'green', 'blue', 'gold'] }, silkSkirt: { ...sold('silkSkirt'), for: W, colours: ['pink', 'green', 'blue', 'red'] }, silkVeshti: { ...sold('silkVeshti'), for: M, colours: ['white', 'gold'] } };
 export const EXTRAS: Record<ExtraId, ExtraItem> = {
   rose: { name: 'Rose', for: W, slot: 'flower' }, jasmine: { name: 'Jasmine', for: W, slot: 'flower' },
   smallEarrings: { name: 'Small earrings', for: W, slot: 'ears' }, jhumka: { name: 'Jhumka', for: W, slot: 'ears' },
   roundBindi: { name: 'Round bindi', for: W, slot: 'bindi' }, halfDiamondBindi: { name: 'Half-diamond bindi', for: W, slot: 'bindi' },
   glasses: { name: 'Glasses', for: BOTH, slot: 'glasses' }, towel: { name: 'Shoulder towel', for: M, slot: 'shoulder' }, watch: { name: 'Watch', for: M, slot: 'wrist' },
   bangles: { name: 'Bangles', for: W, slot: 'bangles', always: W },
+  templeNecklace: { ...sold('templeNecklace'), for: W, slot: 'neck' }, goldChain: { ...sold('goldChain'), for: BOTH, slot: 'neck' }, nethiChutti: { ...sold('nethiChutti'), for: W, slot: 'forehead' }, kaappu: { ...sold('kaappu'), for: M, slot: 'kaappu' },
 };
 
 /** What each choice starts from, and what fills in for anything missing. */
@@ -47,8 +52,8 @@ export const DEFAULT_LOOK: Look = startLook('man');
 const keys = <K extends string>(o: Record<K, unknown>) => Object.keys(o) as K[];
 const has = <K extends string>(o: Record<K, unknown>, k: unknown): k is K => typeof k === 'string' && Object.hasOwn(o, k);
 const allowed = (i: Item, g: Gender) => g === 'any' || i.for.includes(g);
-/** The ids a person of this gender can choose, in the order to show them. */
-export const choices = <K extends string>(list: Record<K, Item>, g: Gender): K[] => keys(list).filter((k) => allowed(list[k], g));
+/** The ids a person of this gender can choose, in the order to show them: everything free, and what they own from the shop. */
+export const choices = <K extends string>(list: Record<K, Item>, g: Gender, owned: readonly ShopId[] = []): K[] => keys(list).filter((k) => allowed(list[k], g) && (!list[k].sold || (owned as readonly string[]).includes(k)));
 
 /** Keeps every extra that is allowed, one per slot (the last one wins), and adds those always worn. */
 function dress(ids: readonly unknown[], g: Gender): ExtraId[] {
@@ -59,6 +64,16 @@ function dress(ids: readonly unknown[], g: Gender): ExtraId[] {
 }
 /** Puts an extra on, in place of whatever was in its slot. */
 export const wear = (l: Look, id: ExtraId): Look => ({ ...l, extras: dress([...l.extras, id], l.gender) });
+const isTop = (id: ShopId): id is 'jubba' => has(TOPS, id), isBottom = (id: ShopId): id is Exclude<DressId, 'jubba'> => has(BOTTOMS, id), isExtra = (id: ShopId): id is OrnamentId => has(EXTRAS, id);
+/** Who can wear something from the shop, or undefined when it isn't worn. */
+export const wornBy = (id: ShopId) => (isTop(id) ? TOPS[id] : isBottom(id) ? BOTTOMS[id] : isExtra(id) ? EXTRAS[id] : undefined)?.for;
+export const canWear = (id: ShopId, g: Gender) => { const who = wornBy(id); return !!who && (g === 'any' || who.includes(g)); };
+/** Dresses someone in a thing from the shop, in the colour closest to what they had on. Changes nothing if it isn't on their list. */
+export function putOn(l: Look, id: ShopId): Look {
+  if (!canWear(id, l.gender)) return l;
+  const { top, bottom } = l.clothes;
+  return isTop(id) ? change(l, { clothes: { top: { ...top, id }, bottom } }) : isBottom(id) ? change(l, { clothes: { top, bottom: { ...bottom, id } } }) : isExtra(id) ? wear(l, id) : l;
+}
 /** Empties a slot. Extras that are always worn stay on. */
 export const takeOff = (l: Look, slot: ExtraSlot): Look => ({ ...l, extras: dress(l.extras.filter((x) => EXTRAS[x].slot !== slot), l.gender) });
 

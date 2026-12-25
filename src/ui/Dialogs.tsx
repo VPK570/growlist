@@ -11,7 +11,7 @@ import { Looks, Restore } from './Setup';
 
 const PLACES: { id: PlaceId; name: string; line: string; needs?: 'swing' | 'land' }[] = [
   { id: 'banyan', name: 'Under the banyan', line: 'Shade and rustling leaves' }, { id: 'pond', name: 'By the lotus pond', line: 'Slow water' }, { id: 'thinnai', name: 'On the thinnai', line: 'The front bench, next to Paatti' },
-  { id: 'well', name: 'At the well', line: 'Birds and water' }, { id: 'swing', name: 'On the banyan swing', line: 'Buy the swing in the Farm tab', needs: 'swing' }, { id: 'mango', name: 'In the mango grove', line: 'Buy extra land in the Farm tab', needs: 'land' },
+  { id: 'well', name: 'At the well', line: 'Birds and water' }, { id: 'swing', name: 'On the banyan swing', line: 'Buy the swing in the shop', needs: 'swing' }, { id: 'mango', name: 'In the mango grove', line: 'Buy extra land in the shop', needs: 'land' },
 ];
 
 export function Dialogs({ g, startFocus, world }: { g: GameState; startFocus: (p: PlaceId, m: number, label: string, id?: string) => void; world: RefObject<World | null> }) {
@@ -24,7 +24,7 @@ export function Dialogs({ g, startFocus, world }: { g: GameState; startFocus: (p
       {d === 'help' && <Help close={close} />}
       {d === 'away' && <Away g={g} close={close} />}
       {d === 'goaldone' && <Dialog title="Goal done" onClose={close}><p>You finished every step of “{g.goal.title}”. That’s 150 points, and a finished goal doubles what the harvest pays.</p><p>There’s still time this season. You can add stretch steps in the Goals tab, and they’ll keep counting as goal work.</p><footer className="row"><button className="btn main" onClick={close}>Keep growing</button><button className="btn" onClick={() => { close(); s.set({ tab: 'goals', open: true, view: 'home' }); }}>Add a stretch step</button></footer></Dialog>}
-      {s.draftLook && s.view === 'home' && <section className="sheet"><div className="sheet-body"><h1>Your farmer</h1><Looks look={s.draftLook} set={(l) => { s.set({ draftLook: l }); world.current?.setLookNow(l); }} /></div><footer className="row"><button className="btn main big" onClick={() => s.set({ game: { ...g, look: s.draftLook! }, draftLook: null })}>Save</button><button className="btn big" onClick={() => s.set({ draftLook: null })}>Cancel</button></footer></section>}
+      {s.draftLook && s.view === 'home' && <section className="sheet"><div className="sheet-body"><h1>Your farmer</h1><Looks owned={g.owned} look={s.draftLook} set={(l) => { s.set({ draftLook: l }); world.current?.setLookNow(l); }} /></div><footer className="row"><button className="btn main big" onClick={() => s.set({ game: { ...g, look: s.draftLook! }, draftLook: null })}>Save</button><button className="btn big" onClick={() => s.set({ draftLook: null })}>Cancel</button></footer></section>}
     </>
   );
 }
@@ -85,7 +85,7 @@ function SettingsBox({ g, close }: { g: GameState; close: () => void }) {
   );
 }
 
-const ATTACK = { pests: 'With no fertilizer, pests got into a few patches of the crop. Pesticide in the Farm tab clears them.', flood: 'All 7 lives are used, and a flood took the crop.' };
+const ATTACK = { pests: 'With no fertilizer, pests got into a few patches of the crop. Pesticide from the shop clears them.', flood: 'All 7 lives are used, and a flood took the crop.' };
 /** Shown when a season ends. */
 export function Result({ g, rep, next, photo }: { g: GameState; rep: CloseReport; next: () => void; photo: () => void }) {
   useEffect(() => { document.getElementById('next-day')?.focus(); }, []);

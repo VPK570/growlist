@@ -4,7 +4,7 @@ import * as E from './engine/engine';
 import { openBackup, openStored } from './engine/save';
 import type { CloseReport } from './engine/engine';
 import { fieldAfter } from './engine/params';
-import type { GameState, Look, ShopId } from './engine/types';
+import type { GameState, Look, PlotId, ShopId } from './engine/types';
 import type { Quality } from './world/post';
 import type { PlaceId } from './world/World';
 import { sound } from './audio/audio';
@@ -17,7 +17,7 @@ const DEFAULTS: Settings = { sound: false, volume: 0.8, music: 0.7, quality: 'au
 
 export type View = 'intro' | 'setup' | 'home' | 'walk' | 'focus' | 'photo' | 'closing' | 'result' | 'over';
 export type Tab = 'today' | 'habits' | 'goals' | 'kolams';
-export type Dialog = null | 'settings' | 'checkin' | 'focus' | 'help' | 'away' | 'goaldone' | 'farm';
+export type Dialog = null | 'settings' | 'checkin' | 'focus' | 'help' | 'away' | 'goaldone' | 'farm' | 'shop';
 export interface FocusRun { place: PlaceId; label: string; taskId?: string; minutes: number; endsAt: number; left: number; paused: boolean; done?: boolean }
 export interface Toast { id: string; text: string; undo?: () => void }
 
@@ -29,7 +29,7 @@ interface State {
   addTask: (title: string, o?: { goal?: boolean; stepId?: string }) => void; toggle: (id: string) => { done: boolean } | null; editTask: (id: string, title: string) => void; removeTask: (id: string) => void;
   addHabit: (title: string, goal: boolean) => void; toggleHabit: (id: string) => { done: boolean } | null; editHabit: (id: string, p: { title?: string; goal?: boolean }) => void; removeHabit: (id: string) => void;
   toggleStep: (id: string) => void; addStep: (title: string) => void; editGoal: (title: string) => void; removeStep: (id: string) => void; stepToday: (id: string) => void;
-  setWeekGoal: (title: string) => void; toggleWeekGoal: (week: number) => void; planRest: (on: boolean) => void; buy: (id: ShopId) => boolean;
+  setWeekGoal: (title: string) => void; toggleWeekGoal: (week: number) => void; planRest: (on: boolean) => void; buy: (id: ShopId, plot?: PlotId) => boolean;
   settleAway: () => void; pause: (days: number) => void; carry: (yes: boolean) => void; next: (goal: string, steps: string[]) => void; logFocus: (r: FocusRun, minutes: number) => void;
   toast: (text: string, undo?: () => void) => void; say: (text: string) => void;
 }
@@ -79,7 +79,7 @@ export const useStore = create<State>()((set, get) => {
     setWeekGoal: (title) => game((g) => { const w = E.weekOf(g.season.day); const x = g.weekGoals.find((y) => y.week === w); if (x) x.title = title.trim(); else g.weekGoals.push({ week: w, title: title.trim(), done: false }); }),
     toggleWeekGoal: (week) => game((g) => { const x = g.weekGoals.find((y) => y.week === week); if (x) x.done = !x.done; }),
     planRest: (on) => game((g) => { g.season.restPlanned = on; }),
-    buy: (id) => { const g = get().game; if (!g) return false; const n = E.buy(g, id); if (n === g) return false; set({ game: n }); return true; },
+    buy: (id, plot) => { const g = get().game; if (!g) return false; const n = E.buy(g, id, Date.now(), plot); if (n === g) return false; set({ game: n }); return true; },
 
     settleAway: () => {
       const { game: g, view } = get(); if (!g || view === 'closing' || view === 'result' || view === 'focus') return;

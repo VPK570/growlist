@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { ExtraId, GameState, Gender, Look } from '../engine/types';
+import type { ExtraId, GameState, Gender, Look, ShopId } from '../engine/types';
 import { RULES } from '../engine/engine';
 import { BEARDS, BOTTOMS, CLOTH, DEFAULT_LOOK, EXTRAS, GENDERS, HAIRS, HAIR_COLOURS, SKINS, TOPS, change, choices, migrateLook, startLook, takeOff, wear, type ExtraSlot } from '../engine/look';
 import { useStore } from '../store';
@@ -31,11 +31,11 @@ function Pick<V extends string>({ label, options, value, set }: { label: string;
 }
 const named = <K extends string>(list: Record<K, { name: string; hex?: string }>, ids = Object.keys(list) as K[]): Option<K>[] => ids.map((v) => ({ v, name: list[v].name, hex: list[v].hex }));
 /** Slots with two or more extras, where wearing one takes off the other. */
-const SLOTS: [ExtraSlot, string][] = [['flower', 'Flowers'], ['ears', 'Earrings'], ['bindi', 'Bindi']];
+const SLOTS: [ExtraSlot, string][] = [['flower', 'Flowers'], ['ears', 'Earrings'], ['bindi', 'Bindi'], ['neck', 'Necklace']];
 
-export function Looks({ look: given, set }: { look: Look; set: (l: Look) => void }) {
+export function Looks({ look: given, set, owned = [] }: { look: Look; set: (l: Look) => void; /** What was bought in the shop, which is offered along with everything free. */ owned?: readonly ShopId[] }) {
   const look = migrateLook(given), g = look.gender, { top, bottom } = look.clothes, kept = useRef<Partial<Record<Gender, Look>>>({});
-  const tops = choices(TOPS, g), beards = choices(BEARDS, g), extras = choices(EXTRAS, g), single = extras.filter((x) => !SLOTS.some(([s]) => s === EXTRAS[x].slot) && !EXTRAS[x].always?.includes(g));
+  const tops = choices(TOPS, g, owned), beards = choices(BEARDS, g), extras = choices(EXTRAS, g, owned), single = extras.filter((x) => !SLOTS.some(([s]) => s === EXTRAS[x].slot) && !EXTRAS[x].always?.includes(g));
   // Going back to an earlier choice brings its clothes back. A mix of both starts from what is on now.
   const setGender = (gender: Gender) => { kept.current[g] = look; set(change(kept.current[gender] ?? (gender === 'any' ? look : startLook(gender)), { gender, skin: look.skin, hairColour: look.hairColour })); };
   const dress = (p: Partial<Look['clothes']>) => set(change(look, { clothes: { ...look.clothes, ...p } }));
@@ -45,7 +45,7 @@ export function Looks({ look: given, set }: { look: Look; set: (l: Look) => void
     <Pick label="Hair" options={named(HAIRS, choices(HAIRS, g))} value={look.hair} set={(hair) => set({ ...look, hair })} />
     <Pick label="Hair colour" options={named(HAIR_COLOURS)} value={look.hairColour} set={(hairColour) => set({ ...look, hairColour })} />
     {beards.length > 1 && <Pick label="Beard" options={named(BEARDS, beards)} value={look.beard} set={(beard) => set({ ...look, beard })} />}
-    <Pick label="Clothes" options={named(BOTTOMS, choices(BOTTOMS, g))} value={bottom.id} set={(id) => dress({ bottom: { ...bottom, id } })} />
+    <Pick label="Clothes" options={named(BOTTOMS, choices(BOTTOMS, g, owned))} value={bottom.id} set={(id) => dress({ bottom: { ...bottom, id } })} />
     <Pick label={`${BOTTOMS[bottom.id].name} colour`} options={named(CLOTH, [...BOTTOMS[bottom.id].colours])} value={bottom.colour} set={(colour) => dress({ bottom: { ...bottom, colour } })} />
     {tops.length > 1 && <Pick label="Top" options={named(TOPS, tops)} value={top.id} set={(id) => dress({ top: { ...top, id } })} />}
     <Pick label={`${TOPS[top.id].name} colour`} options={named(CLOTH, [...TOPS[top.id].colours])} value={top.colour} set={(colour) => dress({ top: { ...top, colour } })} />

@@ -2,12 +2,12 @@ import { useRef, useState } from 'react';
 import { longDate, shortDate, today } from '../engine/dates';
 import * as E from '../engine/engine';
 import { jobFor, SEASON_DAYS } from '../engine/plan';
-import { SHOP } from '../engine/shop';
-import type { GameState, ShopId } from '../engine/types';
+import type { GameState, PlotId, ShopId } from '../engine/types';
 import { lampsOf, useStore, type Tab } from '../store';
 import { Icon, KolamArt, plural } from './bits';
+import { BuyButton, Trouble } from './Shop';
 
-export interface Hands { toggle: (kind: 'task' | 'habit', id: string) => void; buy: (id: ShopId) => void; click: () => void }
+export interface Hands { toggle: (kind: 'task' | 'habit', id: string) => void; /** False when it could not be bought. */ buy: (id: ShopId, plot?: PlotId) => boolean; /** Shows something from the shop: on the farmer or on the farm. */ see: (id: ShopId, plot?: PlotId) => void; click: () => void }
 const TABS: [Tab, string][] = [['today', 'Today'], ['habits', 'Habits'], ['goals', 'Goals'], ['kolams', 'Kolams']];
 
 export function Planner({ g, hands }: { g: GameState; hands: Hands }) {
@@ -100,14 +100,6 @@ function AddStrip({ placeholder, onAdd, goalToggle, first, id }: { placeholder: 
       </form>
     </li>
   );
-}
-
-export function Trouble({ g, buy }: { g: GameState; buy: (id: ShopId) => void }) {
-  if (!g.season.attacks.pests) return null;
-  return <div className="trouble" role="status"><p><b>Pests are on the crop.</b> Pesticide clears them and saves some of the patches they got into.</p><BuyButton g={g} id="pesticide" buy={buy} label="Buy pesticide" /></div>;
-}
-function BuyButton({ g, id, buy, label = 'Buy' }: { g: GameState; id: ShopId; buy: (id: ShopId) => void; label?: string }) {
-  const c = E.canBuy(g, id), it = SHOP.find((x) => x.id === id)!; return <button className="btn small" disabled={!c.ok} onClick={() => buy(id)} aria-label={`${label === 'Buy' ? `Buy ${it.name}` : label}, ${it.price} points`}>{c.ok ? <>{label === 'Buy' ? '' : `${label} `}<Icon n="coin" s={17} />{it.price}</> : c.why}</button>;
 }
 
 function Habits({ g, hands }: { g: GameState; hands: Hands }) {

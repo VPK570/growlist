@@ -127,7 +127,15 @@ export interface PointsEntry { id: string; amount: number; reason: string; seaso
 export type ShopId =
   | 'farmhand' | 'pesticide' | 'fertilizer'
   | 'flowers' | 'land' | 'cattle'
-  | 'hens' | 'dog' | 'peacock' | 'lanterns' | 'swing' | 'colours';
+  | 'hens' | 'dog' | 'peacock' | 'lanterns' | 'swing' | 'colours'
+  | DressId | OrnamentId | PlantId;
+/** Clothes and ornaments from the shop have the same id here, in `Look` and in `owned`. */
+export type DressId = 'silkSaree' | 'silkSkirt' | 'silkVeshti' | 'jubba';
+export type OrnamentId = 'templeNecklace' | 'nethiChutti' | 'goldChain' | 'kaappu';
+/** Ornamental plants. One is bought for one plot, so there can be several of each. */
+export type PlantId = 'hibiscus' | 'croton' | 'oleander' | 'waterLily' | 'reeds';
+export type PlotId = 'stepsLeft' | 'stepsRight' | 'sideWall' | 'tulasi' | 'yardEdge' | 'yardCorner' | 'pondFar' | 'pondLeft' | 'pondRight' | 'pondFront';
+export interface Planting { id: PlantId; plot: PlotId }
 
 /** Who the farmer is. This decides which choices are offered; 'any' picks from both lists. */
 export type Gender = 'woman' | 'man' | 'any';
@@ -136,9 +144,9 @@ export type HairId = 'bun' | 'braid' | 'free' | 'doubleBraid' | 'sidePart' | 'sl
 export type HairColourId = 'black' | 'darkBrown' | 'brown' | 'grey' | 'plum';
 export type BeardId = 'none' | 'moustache' | 'stubble' | 'full';
 export type ClothColour = 'pink' | 'white' | 'green' | 'blue' | 'gold' | 'red' | 'violet';
-export type TopId = 'blouse' | 'shirt' | 'tshirt';
-export type BottomId = 'saree' | 'halfSaree' | 'veshti' | 'lungi';
-export type ExtraId = 'rose' | 'jasmine' | 'smallEarrings' | 'jhumka' | 'roundBindi' | 'halfDiamondBindi' | 'glasses' | 'towel' | 'watch' | 'bangles';
+export type TopId = 'blouse' | 'shirt' | 'tshirt' | 'jubba';
+export type BottomId = 'saree' | 'halfSaree' | 'veshti' | 'lungi' | 'silkSaree' | 'silkSkirt' | 'silkVeshti';
+export type ExtraId = 'rose' | 'jasmine' | 'smallEarrings' | 'jhumka' | 'roundBindi' | 'halfDiamondBindi' | 'glasses' | 'towel' | 'watch' | 'bangles' | OrnamentId;
 export interface Garment<Id extends string> { id: Id; colour: ClothColour }
 /** What the farmer looks like. The names, colours and rules for each id are in look.ts. */
 export interface Look {
@@ -167,6 +175,8 @@ export interface GameState {
   ledger: PointsEntry[];
   bags: number;
   owned: ShopId[];
+  /** What grows in each plot by the house and in the pond. Missing in farms from before the shop had plants. */
+  plants?: Planting[];
   kolams: KolamEntry[];
   focus: FocusSession[];
   badges: string[];

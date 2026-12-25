@@ -22,6 +22,7 @@ export function Hud({ g, zoom }: { g: GameState; zoom: (d: number) => void }) {
       </div>
       <div className="rail">
         <button onClick={() => s.set({ dialog: 'focus' })}><Icon n="focus" s={24} /><span>Focus</span></button>
+        <button className="shop-open" onClick={() => s.set({ dialog: 'shop' })} aria-label="Shop"><Icon n="shop" s={24} /><span>Shop</span></button>
         <button onClick={() => s.set({ view: 'walk', preview: null })}><Icon n="walk" s={24} /><span>Walk</span></button>
         <button onClick={() => s.set({ view: 'photo', preview: null })}><Icon n="camera" s={24} /><span>Photo</span></button>
         <button className="z" onClick={() => zoom(1)} aria-label="Zoom in"><Icon n="plus" /></button>

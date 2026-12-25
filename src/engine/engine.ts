@@ -1,7 +1,7 @@
 import { addDays } from './dates';
 import { jobFor, LAST_WAIT_DAY, PLANT_DAY, SEASON_DAYS } from './plan';
-import { shopItem } from './shop';
-import type { DayResult, GameState, Goal, Habit, Look, Outcome, Season, ShopId, Task } from './types';
+import { PLOTS, plantsOf, shopItem } from './shop';
+import type { DayResult, GameState, Goal, Habit, Look, Outcome, PlantId, PlotId, Season, ShopId, Task } from './types';
 
 /** Numbers marked "suggested" are not settled yet and are meant to be easy to change. */
 export const RULES = {
@@ -360,17 +360,21 @@ export const kolamSeed = (season: number, day: number) => season * 1000 + day * 
 /** The farmhand can finish yesterday's job, unless yesterday was a rest day or it is already done. */
 const canHire = ({ leftover: l, jobs }: Season) => !!l && !l.held && !!jobs[l.day] && jobs[l.day].credit < jobs[l.day].cap;
 
-export function canBuy(s: GameState, id: ShopId): { ok: boolean; why?: string } {
+/** `plot` is where an ornamental plant goes. Leave it out to ask only whether there are enough points. */
+export function canBuy(s: GameState, id: ShopId, plot?: PlotId): { ok: boolean; why?: string } {
   const item = shopItem(id);
-  if (item.once && owns(s, id)) return { ok: false, why: 'On your farm' };
+  if (item.once && owns(s, id)) return { ok: false, why: item.group === 'dresses' || item.group === 'ornaments' ? 'Yours' : 'On your farm' };
+  if (plot && PLOTS[plot].by !== item.plant) return { ok: false, why: 'Doesn’t grow there' };
+  if (plot && plantsOf(s).some((p) => p.plot === plot && p.id === id)) return { ok: false, why: 'Already there' };
   if (id === 'pesticide' && !s.season.attacks.pests) return { ok: false, why: 'No pests now' };
   if (id === 'farmhand' && !canHire(s.season)) return { ok: false, why: 'No leftover job' };
   if (balance(s) < item.price) return { ok: false, why: `${item.price - balance(s)} points short` };
   return { ok: true };
 }
 
-export function buy(prev: GameState, id: ShopId, at = Date.now()): GameState {
-  if (!canBuy(prev, id).ok) return prev;
+/** A plant needs a plot, and takes the place of whatever grew there. */
+export function buy(prev: GameState, id: ShopId, at = Date.now(), plot?: PlotId): GameState {
+  if (!canBuy(prev, id, plot).ok || (shopItem(id).plant && !plot)) return prev;
   const s = structuredClone(prev);
   const item = shopItem(id);
   earn(s, -item.price, item.name, at);
@@ -385,7 +389,9 @@ export function buy(prev: GameState, id: ShopId, at = Date.now()): GameState {
     const j = s.season.jobs[s.season.leftover!.day];
     j.credit = j.cap;
     s.season.leftover = undefined;
-  } else {
+  }
+  else if (item.plant) s.plants = [...plantsOf(s).filter((p) => p.plot !== plot), { id: id as PlantId, plot: plot! }];
+  else {
     s.owned.push(id);
     if (id === 'cattle') s.bags++;
   }

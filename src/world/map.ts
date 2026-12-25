@@ -1,4 +1,5 @@
 /** Where everything stands. x is right, z is towards the camera, 1 unit is about half a metre of toy-scale farm. */
+import type { PlotId } from '../engine/types';
 export type P2 = [number, number];
 export const RX = 22, RZ = 18;
 
@@ -19,6 +20,12 @@ export const TULASI: P2 = [-6.3, -3.4];
 export const LAND = { x: 37.5, z: 1.5, r: 9.5 };
 export const BRIDGE: [P2, P2] = [[20.2, 2.6], [29.4, 2.2]];
 export const LANTERNS: P2[] = [[-14.2, -4.4], [-16.2, 0.4], [-16.4, 4.6]];
+
+/** Where ornamental plants go. The ones by the house stand clear of the paths, the kolam and the lamps. */
+export const PLOTS_AT: Record<PlotId, P2> = {
+  stepsLeft: [-13, -4.5], stepsRight: [-8.9, -4.2], sideWall: [-6, -8.7], tulasi: [-7.1, -1.9], yardEdge: [-14.7, -1.6], yardCorner: [-13.7, 2.1],
+  pondLeft: [-1.9, 11.4], pondRight: [4.4, 11.3], pondFar: [2, 9.7], pondFront: [-0.6, 12.7],
+};
 
 export const PATHS: { pts: P2[]; w: number }[] = [
   { w: 1.15, pts: [[-11, -4.6], [-10.6, 2], [-9.8, 5.2], [-6.4, 7.2], [-1.5, 7.6], [4, 7.4], [9.6, 7.2], [12.4, 7.6]] },
@@ -72,6 +79,7 @@ export const BLOCKS: [number, number, number][] = [
   [HOUSE[0], HOUSE[1], 3.6], [HOUSE[0] - 2.6, HOUSE[1] + 0.6, 2.9], [HOUSE[0] + 2.6, HOUSE[1] + 0.6, 2.9],
   [BANYAN[0], BANYAN[1], 2.15], [WELL[0], WELL[1], 1.6], [SHED[0], SHED[1] - 0.4, 2.6], [TULASI[0], TULASI[1], 0.75],
   [BELL[0], BELL[1], 0.9], [HORSES[0], HORSES[1], 1.7], [POND.x - 1.8, POND.z, 2.3], [POND.x + 1.8, POND.z, 2.3], [POND.x, POND.z, 2.4],
+  ...Object.values(PLOTS_AT).slice(0, 6).map(([x, z]): [number, number, number] => [x, z, 0.6]),
 ];
 export const PALMS: [number, number, number, number][] = [
   // x, z, height, lean direction

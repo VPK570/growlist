@@ -6,6 +6,7 @@ const I: Record<string, ReactNode> = {
   coin: <><circle cx="12" cy="12" r="8.5" fill="currentColor" stroke="none" /><path d="M12 7.500v9M9 10.200c1.8-1.3 4.2-1.3 6 0M9 13.800c1.8 1.3 4.2 1.3 6 0" stroke="var(--cut)" strokeWidth="1.5" /></>,
   moon: <path d="M19.5 14.200A8 8 0 0 1 9.8 4.500a8 8 0 1 0 9.7 9.700Z" fill="currentColor" stroke="none" />,
   bag: <><path d="M7.5 8.500h9l2 9.300c.3 1.8-1 3.2-2.7 3.200H8.200c-1.7 0-3-1.4-2.7-3.200Z" fill="currentColor" stroke="none" /><path d="M8.5 8.5 7.2 4.200c1.6.9 3 .9 4.8 0 1.8.9 3.2.9 4.8 0l-1.3 4.3" /></>,
+  shop: <><path d="M4 10h16l-1.700 9.200a1.500 1.500 0 0 1-1.500 1.300H7.200a1.500 1.500 0 0 1-1.500-1.300Z" fill="currentColor" stroke="none" /><path d="M7.500 10 10.500 4M16.500 10 13.500 4" /></>,
   lamp: <><path d="M3.5 14h17c-.6 3.6-3.9 5.5-8.5 5.500S4.1 17.6 3.5 14Z" fill="currentColor" stroke="none" /><path d="M12 12c-1.9-1.5-1.7-3.7 0-6.5 1.7 2.8 1.9 5 0 6.500Z" fill="currentColor" stroke="none" /></>,
   on: <><path d="M4 9.500v5h3.500L12 18.500v-13L7.5 9.500Z" fill="currentColor" stroke="none" /><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11" /></>,
   off: <><path d="M4 9.500v5h3.500L12 18.500v-13L7.5 9.500Z" fill="currentColor" stroke="none" /><path d="m16 9.5 5 5M21 9.500l-5 5" /></>,

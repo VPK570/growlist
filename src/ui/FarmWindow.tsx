@@ -4,7 +4,8 @@ import { FERTILIZER_DAYS, RICE } from '../engine/plan';
 import type { GameState } from '../engine/types';
 import { field, useStore } from '../store';
 import { Dialog, Icon, plural, Switch } from './bits';
-import { Trouble, type Hands } from './Planner';
+import type { Hands } from './Planner';
+import { Trouble } from './Shop';
 
 const LAMPS = Array.from({ length: E.RULES.streakDays }, (_, i) => i + 1);
 
@@ -30,6 +31,7 @@ export function FarmWindow({ g, hands, close }: { g: GameState; hands: Hands; cl
             <p>{plural(se.streak, 'day')} of work in a row. Six in a row earns {E.RULES.streak} points and a rest day.</p>
           </div>
           {se.tokens > 0 && <Switch on={!!se.restPlanned} set={planRest} note="Uses one rest day, unless you finish a day of work anyway. The farm stands still and harvest comes one day later.">Rest today</Switch>}
+          <button className="btn" onClick={() => useStore.getState().set({ dialog: 'shop' })}><Icon n="shop" />Open the shop</button>
           {next && <p className="note"><Icon n="bag" />{next !== se.day ? `The crop next needs fertilizer on day ${next}.` : g.bags ? 'The crop needs fertilizer today, and you have a bag. It gets used by itself.' : 'The crop needs fertilizer today. With no bag, pests get into a few patches.'}</p>}
         </section>
         <section aria-labelledby="farm-plan">
