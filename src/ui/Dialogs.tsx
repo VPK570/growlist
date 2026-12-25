@@ -1,19 +1,37 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import * as E from '../engine/engine';
 
 import { jobFor, SEASON_DAYS } from '../engine/plan';
 import type { CloseReport } from '../engine/engine';
 import type { GameState } from '../engine/types';
-import { useStore } from '../store';
+import { lampsOf, useStore } from '../store';
+import type { PlaceId } from '../world/World';
+import { Dialog, Icon, KolamArt, Pick } from './bits';
 
-import { Dialog, Icon, KolamArt } from './bits';
+const PLACES: { id: PlaceId; name: string; line: string; needs?: 'swing' | 'land' }[] = [
+  { id: 'banyan', name: 'Under the banyan', line: 'Shade and rustling leaves' }, { id: 'pond', name: 'By the lotus pond', line: 'Slow water' }, { id: 'thinnai', name: 'On the thinnai', line: 'The front bench, next to Paatti' },
+  { id: 'well', name: 'At the well', line: 'Birds and water' }, { id: 'swing', name: 'On the banyan swing', line: 'Buy the swing in the Farm tab', needs: 'swing' }, { id: 'mango', name: 'In the mango grove', line: 'Buy extra land in the Farm tab', needs: 'land' },
+];
 
-export function Dialogs({ g }: { g: GameState }) {
+export function Dialogs({ g, startFocus }: { g: GameState; startFocus: (p: PlaceId, m: number, label: string, id?: string) => void }) {
   const s = useStore(); const close = () => s.set({ dialog: null, focusPlace: null, focusTask: null }); const d = s.dialog;
   return (
     <>
+      {d === 'focus' && <FocusBox g={g} close={close} start={startFocus} />}
       {d === 'goaldone' && <Dialog title="Goal done" onClose={close}><p>You finished every step of “{g.goal.title}”. That’s 150 points, and a finished goal doubles what the harvest pays.</p><p>There’s still time this season. You can add stretch steps in the Goals tab, and they’ll keep counting as goal work.</p><footer className="row"><button className="btn main" onClick={close}>Keep growing</button><button className="btn" onClick={() => { close(); s.set({ tab: 'goals', open: true, view: 'home' }); }}>Add a stretch step</button></footer></Dialog>}
     </>
+  );
+}
+
+function FocusBox({ g, close, start }: { g: GameState; close: () => void; start: (p: PlaceId, m: number, label: string, id?: string) => void }) {
+  const s = useStore(); const open = lampsOf(g).filter((l) => !l.done); const [task, setTask] = useState(s.focusTask ?? open[0]?.id ?? ''); const [m, setM] = useState(25); const [p, setP] = useState<PlaceId>(s.focusPlace ?? 'banyan');
+  return (
+    <Dialog title="Focus" onClose={close} className="wide">
+      <Pick label="Work on" value={task} set={setTask} options={[...open.map((l) => [l.id, l.title] as [string, string]), ['', 'Something else']]} />
+      <fieldset className="places"><legend>Where to sit</legend><div>{PLACES.map((x) => { const no = !!x.needs && !E.owns(g, x.needs); return <label key={x.id} className={p === x.id ? 'on' : ''}><input type="radio" name="place" disabled={no} checked={p === x.id} onChange={() => setP(x.id)} /><b>{x.name}</b><span>{no || !x.needs ? x.line : x.id === 'swing' ? 'Back and forth' : 'Your own quiet island'}</span></label>; })}</div></fieldset>
+      <Pick label="For how long" value={m} set={setM} options={[[15, '15 minutes'], [25, '25 minutes'], [50, '50 minutes']]} />
+      <footer className="row"><button className="btn main big" onClick={() => start(p, m, open.find((l) => l.id === task)?.title ?? '', task || undefined)}>Start {m} minutes</button></footer>
+    </Dialog>
   );
 }
 
