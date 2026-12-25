@@ -5,6 +5,7 @@ import { patch, solidMaterial } from './glsl';
 import { CLOTH, DEFAULT_LOOK, EXTRAS, HAIR_COLOURS, HAIRS, OUTFITS, PAATTI, SKINS } from './looks';
 export { CLOTH, DEFAULT_LOOK, EXTRAS, HAIR_COLOURS, HAIRS, OUTFITS, PAATTI, SKINS };
 
+
 const skinMat = () => patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.68 }), { key: 'skinned', vHead: 'attribute float aGlow; varying float vGlow;\n', vMain: 'vGlow=aGlow;', fHead: 'varying float vGlow;\n', fOut: 'outgoingLight+=diffuseColor.rgb*(vGlow+.16*mix(1.,.45,uNight));' });
 let shared: THREE.Material | null = null;
 let toolMat: THREE.Material | null = null;
@@ -240,4 +241,36 @@ export function makePlough() {
   return b;
 }
 
+export function makeHen(tint = 0): Beast {
+  const r = new RigBuilder(); r.bone_('body', [0, 0.28, 0]); r.bone_('head', [0, 0.42, 0.16], 'body'); r.bone_('l', [0.07, 0.2, 0], 'body'); r.bone_('r', [-0.07, 0.2, 0], 'body');
+  const c = ['#b9552a', '#f3ead8', '#5a3626'][tint];
+  r.p('body', sph(0.21, 18, 13), c, { at: [0, 0.34, -0.02], s: [0.88, 0.9, 1.22], grad: [0.75, 1.1] }); for (let i = 0; i < 5; i++) r.p('body', sph(0.09, 9, 7), i % 2 ? '#2c4a3a' : c, { at: [(i - 2) * 0.045, 0.52 + (2 - Math.abs(i - 2)) * 0.03, -0.26], s: [0.4, 1.4, 0.8], rot: [-0.5, 0, 0] }); for (const s of [-1, 1]) r.p('body', sph(0.13, 12, 9), new THREE.Color(c).multiplyScalar(0.82).getStyle(), { at: [s * 0.17, 0.36, -0.05], s: [0.35, 0.8, 1.2] });
+  r.p('head', cap(0.085, 0.12, 6, 12), c, { at: [0, 0.52, 0.18], rot: [0.25, 0, 0] }); r.p('head', sph(0.1, 14, 10), c, { at: [0, 0.63, 0.2] }); r.p('head', new THREE.ConeGeometry(0.035, 0.09, 6), '#ffb01f', { at: [0, 0.62, 0.32], rot: [Math.PI / 2, 0, 0] }); for (let i = 0; i < 3; i++) r.p('head', sph(0.034, 7, 6), '#e02a35', { at: [0, 0.73 - Math.abs(i - 1) * 0.012, 0.16 + i * 0.045] }); r.p('head', sph(0.032, 7, 6), '#e02a35', { at: [0, 0.555, 0.28], s: [0.7, 1.3, 0.7] }); for (const s of [-1, 1]) r.p('head', sph(0.019, 7, 6), '#140c08', { at: [s * 0.082, 0.65, 0.25] });
+  for (const [n, s] of [['l', 1], ['r', -1]] as const) { r.p(n, cyl(0.014, 0.014, 0.2, 5), '#ffb01f', { at: [s * 0.07, 0.1, 0] }); for (let i = -1; i < 2; i++) r.p(n, cap(0.011, 0.07, 2, 5), '#ffb01f', { at: [s * 0.07 + i * 0.026, 0.012, 0.03], rot: [Math.PI / 2, 0, -i * 0.5] }); }
+  return beast(r);
+}
+export function animHen(c: Beast, dt: number, walking: number) { c.t += dt; c.phase += dt * 14 * walking; const w = Math.sin(c.phase) * 0.7 * walking; c.b.l.rotation.x = w; c.b.r.rotation.x = -w; const pk = walking < 0.1 && Math.sin(c.t * 0.9) > 0.1 ? Math.max(0, Math.sin(c.t * 7)) : 0; c.b.body.rotation.x = pk * 0.55; c.b.head.rotation.x = pk * 1.0; c.b.head.position.z = 0.16 + Math.sin(c.phase * 2) * 0.025 * walking; }
+
+export function makeDog(): Beast {
+  const r = new RigBuilder(); const c = '#d39a58', w = '#fff1dc';
+  r.bone_('body', [0, 0.45, 0]); r.bone_('head', [0, 0.66, 0.3], 'body'); r.bone_('tail', [0, 0.58, -0.34], 'body'); for (const [n, x, z] of [['fl', 0.11, 0.22], ['fr', -0.11, 0.22], ['bl', 0.11, -0.24], ['br', -0.11, -0.24]] as const) { r.bone_(n, [x, 0.4, z], 'body'); r.p(n, cap(0.052, 0.22, 5, 10), c, { at: [x, 0.24, z] }); r.p(n, sph(0.062, 9, 7), w, { at: [x, 0.05, z + 0.02], s: [1, 0.75, 1.25] }); }
+  r.p('body', cap(0.165, 0.38, 8, 16), c, { at: [0, 0.48, -0.02], rot: [Math.PI / 2, 0, 0] }); r.p('body', sph(0.15, 14, 10), w, { at: [0, 0.44, 0.22], s: [0.9, 1, 0.8] }); r.p('body', torus(0.145, 0.026, 6.3, 7, 20), '#d42a4a', { at: [0, 0.62, 0.28], rot: [0.9, 0, 0] }); r.p('body', sph(0.03, 7, 6), '#e8b53c', { at: [0, 0.52, 0.4] });
+  r.p('head', sph(0.215, 20, 15), c, { at: [0, 0.8, 0.36], s: [1.02, 0.95, 0.95] }); r.p('head', cap(0.095, 0.1, 6, 12), w, { at: [0, 0.735, 0.54], rot: [Math.PI / 2, 0, 0] }); r.p('head', sph(0.038, 9, 7), '#1c1310', { at: [0, 0.775, 0.67] }); r.p('head', sph(0.04, 8, 6), '#e86a7a', { at: [0, 0.665, 0.61], s: [0.8, 0.5, 1.2] });
+  for (const s of [-1, 1]) { r.p('head', sph(0.046, 11, 8), '#1c1310', { at: [s * 0.095, 0.845, 0.535], s: [0.9, 1.15, 0.6] }); r.p('head', sph(0.015, 6, 5), '#fff', { at: [s * 0.09 + 0.012, 0.865, 0.565], glow: 0.7 }); r.p('head', new THREE.ConeGeometry(0.085, 0.2, 8), '#b87c3e', { at: [s * 0.145, 1.0, 0.31], rot: [0.2, 0, -s * 0.38], s: [1, 1, 0.5] }); }
+  r.p('tail', limb([[0, 0.56, -0.34], [0, 0.72, -0.48], [0, 0.86, -0.4], [0, 0.83, -0.28]], (t) => 0.055 - t * 0.016, 10, 8), c); return beast(r);
+}
+export function animDog(c: Beast, dt: number, walking: number) { c.t += dt; c.phase += dt * 13 * walking; const w = Math.sin(c.phase) * 0.6 * walking; c.b.fl.rotation.x = w; c.b.br.rotation.x = w; c.b.fr.rotation.x = -w; c.b.bl.rotation.x = -w; c.b.tail.rotation.z = Math.sin(c.t * 12) * 0.45; c.b.head.rotation.z = Math.sin(c.t * 0.7) * 0.12; c.b.body.position.y = 0.45 + Math.abs(Math.sin(c.phase)) * 0.045 * walking; }
+
+export function makePeacock(): Beast & { fan: THREE.Group } {
+  const r = new RigBuilder(); r.bone_('body', [0, 0.5, 0]); r.bone_('head', [0, 0.72, 0.2], 'body'); r.bone_('train', [0, 0.55, -0.25], 'body'); r.bone_('l', [0.09, 0.4, 0], 'body'); r.bone_('r', [-0.09, 0.4, 0], 'body');
+  const bl = '#1660c4', gr = '#168a6a';
+  r.p('body', sph(0.25, 20, 14), bl, { at: [0, 0.56, 0], s: [0.86, 0.92, 1.3], grad: [0.7, 1.15] }); for (const s of [-1, 1]) r.p('body', sph(0.17, 12, 9), '#8a7a5a', { at: [s * 0.18, 0.58, -0.08], s: [0.35, 0.8, 1.4] });
+  r.p('head', limb([[0, 0.68, 0.2], [0, 0.95, 0.33], [0, 1.2, 0.3]], (t) => 0.115 - t * 0.055, 9, 10), bl); r.p('head', sph(0.09, 14, 10), bl, { at: [0, 1.24, 0.32] }); r.p('head', new THREE.ConeGeometry(0.028, 0.11, 6), '#d8cdb4', { at: [0, 1.22, 0.44], rot: [Math.PI / 2, 0, 0] }); for (const s of [-1, 1]) { r.p('head', sph(0.03, 8, 6), '#fff', { at: [s * 0.066, 1.245, 0.365], s: [0.5, 0.8, 1.3] }); r.p('head', sph(0.017, 7, 6), '#0c0806', { at: [s * 0.078, 1.25, 0.37] }); }
+  for (let i = -2; i < 3; i++) { r.p('head', cyl(0.004, 0.004, 0.14, 4), gr, { at: [i * 0.022, 1.38, 0.29], rot: [0, 0, -i * 0.22] }); r.p('head', sph(0.019, 6, 5), '#2fb0c8', { at: [i * 0.036, 1.455, 0.29] }); }
+  for (let i = 0; i < 26; i++) { const x = (i % 5 - 2) * 0.05, z = -0.4 - Math.floor(i / 5) * 0.24; r.p('train', sph(0.1, 9, 7), i % 2 ? gr : '#1f9a78', { at: [x, 0.5 + z * 0.17, z], s: [0.7, 0.22, 1.9] }); if (i % 2) { r.p('train', sph(0.035, 7, 6), '#d9a441', { at: [x, 0.525 + z * 0.17, z - 0.05], s: [1, 0.4, 1.2] }); r.p('train', sph(0.02, 7, 6), '#16408f', { at: [x, 0.537 + z * 0.17, z - 0.05], s: [1, 0.5, 1.2] }); } }
+  for (const [n, s] of [['l', 1], ['r', -1]] as const) { r.p(n, cyl(0.016, 0.016, 0.36, 5), '#8d8074', { at: [s * 0.09, 0.2, 0] }); r.p(n, cap(0.014, 0.12, 2, 5), '#8d8074', { at: [s * 0.09, 0.02, 0.05], rot: [Math.PI / 2, 0, 0] }); }
+  const o = beast(r); const fb = new Batch(); toolMat ??= solidMaterial();
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 17 - row * 2; i++) { const n = 17 - row * 2, a = (i / (n - 1) - 0.5) * 3.0, L = 1.62 - row * 0.4; fb.group([0, 0.5, -0.3 + row * 0.03], [-0.16, 0, -a], 1, () => { fb.add(cyl(0.007, 0.012, L, 4), '#7fae48', { at: [0, L / 2, 0] }); for (let k = 0; k < 4; k++) fb.add(sph(0.1, 8, 6), k % 2 ? '#1f9a78' : '#28b088', { at: [0, L * (0.4 + k * 0.15), 0], s: [0.72, 1.4, 0.1] }); fb.add(sph(0.125, 14, 10), '#c9a22f', { at: [0, L, 0.012], s: [0.85, 1.15, 0.12] }); fb.add(sph(0.085, 12, 9), '#1fa0a8', { at: [0, L + 0.004, 0.022], s: [0.9, 1.1, 0.14] }); fb.add(sph(0.05, 10, 8), '#122f86', { at: [0, L + 0.015, 0.03], s: [0.95, 1.1, 0.2] }); }); }
+  const fan = new THREE.Group(), fm = new THREE.Mesh(fb.build(), toolMat); fm.castShadow = true; fan.add(fm); o.root.add(fan); return Object.assign(o, { fan });
+}
 export { box };
