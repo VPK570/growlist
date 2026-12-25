@@ -3,7 +3,7 @@ import type { SceneParams } from '../engine/params';
 import { kolam as makeKolam, rng, strandSpans } from '../engine/kolam';
 import { Batch, box, cap, cyl, ico, lathe, limb, rbox, rough, sph, torus, type V3 } from './geo';
 import { G, NOISE, SHARED, WIND, leafMaterial, patch, solidMaterial } from './glsl';
-import { FIELD, FLOOR, KOLAM, KOLAM_R, NURSERY, RX, RZ, WELL, rim } from './map';
+import { FIELD, FLOOR, KOLAM, KOLAM_R, LANTERNS, NURSERY, RX, RZ, WELL, groundY, rim } from './map';
 import { waterMaterial } from './island';
 
 export const LANES = 5;
@@ -426,4 +426,17 @@ export class Lamps {
   }
 }
 
+/** Lantern string between the house and the banyan. */
+export function buildLanterns() {
+  const b = new Batch();
+  const cols = ['#ff8a1f', '#ffc21a', '#d42a4a', '#2c8f9e'];
+  LANTERNS.forEach(([x, z], i) => { const y = groundY(x, z); b.add(cyl(0.05, 0.07, 3.1, 7), '#6b4024', { at: [x, y + 1.55, z] }); if (i) string(LANTERNS[i - 1], [x, z]); });
+  string([-14.8, -5.6], LANTERNS[0]); string(LANTERNS.at(-1)!, [-15, 6.9]);
+  function string(a: [number, number], c: [number, number]) {
+    const ya = groundY(...a) + 3, yc = groundY(...c) + 3, P = (t: number): V3 => [a[0] + (c[0] - a[0]) * t, ya + (yc - ya) * t - Math.sin(Math.PI * t) * 0.55, a[1] + (c[1] - a[1]) * t];
+    b.add(limb([P(0), P(0.25), P(0.5), P(0.75), P(1)], () => 0.018, 14, 4), '#3a2a20', { sway: 0.05 });
+    for (let i = 1; i < 5; i++) { const p = P(i / 5); b.add(sph(0.2, 12, 9), cols[(i + Math.round(a[1])) & 3], { at: [p[0], p[1] - 0.28, p[2]], s: [1, 1.15, 1], glow: 1.5, sway: 0.09 }); b.add(cyl(0.07, 0.07, 0.05, 8), '#d9a441', { at: [p[0], p[1] - 0.06, p[2]], sway: 0.07 }); }
+  }
+  return b;
+}
 export { leafMaterial, rim };
