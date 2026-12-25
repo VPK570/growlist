@@ -1,0 +1,105 @@
+import { useEffect, useRef, useState } from 'react';
+import { longDate } from '../engine/dates';
+import * as E from '../engine/engine';
+import { jobFor, SEASON_DAYS } from '../engine/plan';
+import { SHOP } from '../engine/shop';
+import type { GameState, ShopId } from '../engine/types';
+import { lampsOf, locked, useStore, type Tab } from '../store';
+
+import { Icon, KolamArt, plural } from './bits';
+
+export interface Hands { toggle: (kind: 'task' | 'habit', id: string) => void; close: () => void; buy: (id: ShopId) => void; click: () => void }
+const TABS: [Tab, string][] = [['today', 'Today']];
+
+export function Planner({ g, hands }: { g: GameState; hands: Hands }) {
+  const tab = useStore((s) => s.tab), set = useStore((s) => s.set), open = useStore((s) => s.open);
+  return (
+    <section className={`planner ${open ? '' : 'shut'}`} aria-label="Planner">
+      <nav className="tabs" aria-label="Planner sections">
+        {TABS.map(([id, name]) => <button key={id} aria-current={tab === id && open ? 'page' : undefined} onClick={() => { hands.click(); set({ tab: id, open: true }); }}>{name}</button>)}
+        <button className="fold" aria-expanded={open} aria-label={open ? 'Hide planner' : 'Show planner'} onClick={() => set({ open: !open })}><Icon n={open ? 'down' : 'up'} /></button>
+      </nav>
+      {open && <Today g={g} hands={hands} />}
+    </section>
+  );
+}
+
+/** What will happen if the day closes right now, in plain words. */
+export function outcomeLine(g: GameState): string {
+  const { total, done, frac } = E.dayTally(g), se = g.season, prevHalf = se.results.at(-1)?.outcome === 'half';
+  if (total && done === total) return `Everything is done. Close the day to see it on the farm.`;
+  if (se.restPlanned && se.tokens) return 'Today is a rest day. The farm job gets done for you.';
+  if (frac >= 0.5 && !prevHalf) return `${done} of ${total} done. The farm job will be half done.`;
+  const why = !total ? 'Nothing is planned yet, so this day would count as missed' : frac >= 0.5 ? 'A second half day in a row counts as missed' : `${done} of ${total} done, so this day would count as missed`;
+  return se.tokens ? `${why}. A saved rest day would cover it.` : `${why}.`;
+}
+
+function Today({ g, hands }: { g: GameState; hands: Hands }) {
+  const s = useStore(); const se = g.season; const { total, done, frac } = E.dayTally(g); const items = lampsOf(g); const job = jobFor(se.day); const all = total > 0 && done === total; const [sure, setSure] = useState(false);
+  useEffect(() => setSure(false), [done, total, se.day]);
+  const wait = E.waitingMilestones(se); const week = g.weekGoals.find((w) => w.week === E.weekOf(se.day));
+  return (
+    <>
+      <header className="day">
+        <div className={`day-kolam ${all ? 'full' : ''}`}><KolamArt seed={E.kolamSeed(se.n, se.day)} progress={frac} size={92} /></div>
+        <div>
+          <h1>{longDate(E.dateOfDay(se))}</h1>
+          <p>Day {Math.min(se.day, SEASON_DAYS)} of {SEASON_DAYS}{se.day > SEASON_DAYS ? `, waiting ${plural(se.day - SEASON_DAYS, 'day')} to harvest` : ''}</p>
+          <p className="job">{wait.length && wait[0] !== se.day ? `Finish today to ${lower(jobFor(wait[0]).short)}, then ${lower(job.short)}` : `Finish today to ${lower(job.short)}`}</p>
+        </div>
+      </header>
+      <div className="page">
+        <div className="bar" role="progressbar" aria-label="Today" aria-valuemin={0} aria-valuemax={total || 1} aria-valuenow={done}><i style={{ width: `${frac * 100}%` }} /><span>{total ? `${done} of ${total} done` : 'Nothing planned yet'}</span></div>
+        {(se.attacks.pests || se.attacks.drought) && <Trouble g={g} buy={hands.buy} />}
+        {job.type === 'fertilizer' && se.day <= SEASON_DAYS && g.bags === 0 && <div className="need"><p>Today’s job needs a fertilizer bag. Without one it counts half.</p><BuyButton g={g} id="fertilizer" buy={hands.buy} label="Buy a bag" /></div>}
+        {[1, 8, 15, 22].includes(se.day) && !week && <button className="week" onClick={() => s.set({ dialog: 'checkin' })}><span className="hole" /><span><small>Paatti asks</small>What should be done this week?</span></button>}
+        <ul className="strips">
+          {items.map((t) => <Strip key={t.id} item={t} g={g} hands={hands} />)}
+          <AddStrip placeholder={items.length ? 'Add a task' : 'What needs doing today?'} onAdd={(title, goal) => s.addTask(title, { goal })} goalToggle first={!items.length} id="add-task" />
+        </ul>
+        {week && <button className={`week ${week.done ? 'done' : ''}`} onClick={() => s.toggleWeekGoal(week.week)} aria-pressed={week.done}><span className="hole">{week.done && <Icon n="tick" s={16} />}</span><span><small>This week</small>{week.title}</span></button>}
+      </div>
+      <footer className="close">
+        {sure ? <div className="row"><button className="btn main" onClick={hands.close}>Close it anyway</button><button className="btn" onClick={() => setSure(false)}>Keep going</button></div> : <button className={`btn wide ${all ? 'main' : ''}`} onClick={() => (all || (se.restPlanned && se.tokens) ? hands.close() : setSure(true))}>Close the day</button>}
+        <p aria-live="polite">{outcomeLine(g)}</p>
+      </footer>
+    </>
+  );
+}
+const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
+
+function Strip({ item, g, hands }: { item: ReturnType<typeof lampsOf>[number]; g: GameState; hands: Hands }) {
+  const s = useStore(); const [edit, setEdit] = useState(false); const t = item.kind === 'task' ? g.tasks.find((x) => x.id === item.id) : undefined; const h = item.kind === 'habit' ? g.habits.find((x) => x.id === item.id) : undefined; const goal = t ? t.goal || t.stepId : h?.goal; const run = h ? E.habitRun(h, g.season) : 0;
+  const save = (v: string) => { setEdit(false); if (t) s.editTask(t.id, v); else if (h) s.editHabit(h.id, { title: v }); };
+  return (
+    <li className={`strip ${item.done ? 'done' : ''}`}>
+      <button className="hole" role="checkbox" aria-checked={item.done} aria-label={item.title} onClick={() => hands.toggle(item.kind, item.id)}>{item.done && <Icon n="tick" s={18} />}</button>
+      {edit ? <input className="edit" autoFocus defaultValue={item.title} maxLength={140} aria-label="Edit title" onBlur={(e) => save(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setEdit(false); }} />
+        : <button className="title" tabIndex={-1} onClick={() => hands.toggle(item.kind, item.id)}><span>{item.title}</span>{(goal || h || t?.carried || t?.extra) && <small>{[h && (run > 1 ? `habit, ${run} days running` : 'habit'), goal && 'for my goal', t?.carried && 'from yesterday', t?.extra && 'extra'].filter(Boolean).join(', ')}</small>}</button>}
+      {!edit && <span className="tools"><button onClick={() => setEdit(true)} aria-label={`Edit ${item.title}`}><Icon n="pen" s={18} /></button>{t && <button onClick={() => s.removeTask(t.id)} aria-label={`Delete ${item.title}`}><Icon n="trash" s={18} /></button>}{!item.done && <button onClick={() => s.set({ dialog: 'focus', focusTask: item.id })} aria-label={`Focus on ${item.title}`}><Icon n="focus" s={18} /></button>}</span>}
+    </li>
+  );
+}
+
+function AddStrip({ placeholder, onAdd, goalToggle, first, id }: { placeholder: string; onAdd: (t: string, goal: boolean) => void; goalToggle?: boolean; first?: boolean; id?: string }) {
+  const [v, setV] = useState(''); const [goal, setGoal] = useState(false); const ref = useRef<HTMLInputElement>(null);
+  return (
+    <li className={`strip add ${first ? 'first' : ''}`}>
+      <form onSubmit={(e) => { e.preventDefault(); if (!v.trim()) return; onAdd(v, goal); setV(''); ref.current?.focus(); }}>
+        <span className="hole"><Icon n="plus" s={16} /></span>
+        <input ref={ref} id={id} value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} aria-label={placeholder} maxLength={140} autoComplete="off" enterKeyHint="done" />
+        {goalToggle && v && <button type="button" className={`tag ${goal ? 'on' : ''}`} aria-pressed={goal} onClick={() => setGoal(!goal)}>For my goal</button>}
+        {v && <button className="tag go">Add</button>}
+      </form>
+    </li>
+  );
+}
+
+function Trouble({ g, buy }: { g: GameState; buy: (id: ShopId) => void }) {
+  return <>{([['pests', 'pesticide', 'Pests are on the crop.'], ['drought', 'water', 'The field has dried out.']] as const).map(([k, id, text]) => g.season.attacks[k] && <div className="trouble" key={k} role="status"><p><b>{text}</b> Farm jobs count half until it’s fixed.</p><BuyButton g={g} id={id} buy={buy} label={id === 'water' ? 'Bring water' : 'Buy pesticide'} /></div>)}</>;
+}
+function BuyButton({ g, id, buy, label = 'Buy' }: { g: GameState; id: ShopId; buy: (id: ShopId) => void; label?: string }) {
+  const c = E.canBuy(g, id), it = SHOP.find((x) => x.id === id)!; return <button className="btn small" disabled={!c.ok} onClick={() => buy(id)} aria-label={`${label === 'Buy' ? `Buy ${it.name}` : label}, ${it.price} points`}>{c.ok ? <>{label === 'Buy' ? '' : `${label} `}<Icon n="coin" s={17} />{it.price}</> : c.why}</button>;
+}
+
+export { locked };
