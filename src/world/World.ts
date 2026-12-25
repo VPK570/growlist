@@ -32,6 +32,8 @@ type Shot = { t: THREE.Vector3 | [number, number, number]; az: number; el: numbe
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const KEYNUMS = Object.keys(EMPTY) as (keyof SceneParams)[];
+/** Where the farmer stands for photos, with the field and the house behind them. */
+const PHOTO = { x: -1.5, z: 7.3, az: 0.3 };
 const HOME: Shot = { t: [0.6, 1.6, 0], az: 0.3, el: 0.31, dist: 42, fov: 38 };
 
 interface Actor { h: Human; path: THREE.Vector3[]; then?: () => void; speed: number }
@@ -184,6 +186,7 @@ export class World {
     if (from === 'focus') { h.pose = 'idle'; const p = this.freeNear(h.pos.x, h.pos.z); h.pos.set(p.x, by(p.x, p.z), p.z); this.focusRain = this.focusNight = false; }
     if (m === 'home') { this.setWant(HOME); this.aiWait = 1.5; }
     if (m === 'map') this.setWant(this.mapShot());
+    if (m === 'photo') { h.pos.set(PHOTO.x, by(PHOTO.x, PHOTO.z), PHOTO.z); h.heading = PHOTO.az; h.root.rotation.y = PHOTO.az; this.setWant({ t: [PHOTO.x, h.pos.y + 1.25, PHOTO.z], az: PHOTO.az, el: 0.15, dist: 7.5, fov: 38, blur: 0.25 }); }
     if (m === 'intro') { this.setWant({ t: [2, 1.4, 0], az: 0.62, el: 0.17, dist: 40, fov: 38 }); this.orbit = 0.028; }
     if (m === 'look') { h.pos.set(KOLAM[0] + 0.2, 0.05, KOLAM[1] + 4.3); h.heading = 0.35; h.pose = 'idle'; this.me.path = []; this.setWant({ t: [KOLAM[0] + 0.2, 1.35, KOLAM[1] + 4.3], az: 0.4, el: 0.1, dist: 6.4, fov: 32, blur: 0.8 }); this.camLag = 3.4; }
     if (m === 'focus' && place) { this.place = placeOf(place); this.goSit(this.place, there); }
@@ -193,7 +196,8 @@ export class World {
   zoom(d: number) { this.zoomK = clamp(this.zoomK * (d > 0 ? 0.82 : 1 / 0.82), 0.34, this.maxZoom); }
   /** Views the person cannot turn or zoom. */
   private get fixedView() { return this.mode === 'scene' || this.mode === 'intro' || this.mode === 'map'; }
-  private get maxZoom() { return 1.7; }
+  /** Photos start close to the farmer, so there is more room to step back. */
+  private get maxZoom() { return this.mode === 'photo' ? 4.5 : 1.7; }
 
   // ---------- scripts ----------
   skip() { this.fast = true; for (const t of this.tweens.splice(0)) { t.f(1); t.r(); } if (this.tweenCam) { const c = this.tweenCam; this.tweenCam = null; Object.assign(this.now, c.to, { t: c.to.t.clone() }); c.done(); } }
@@ -388,7 +392,8 @@ export class World {
   setLookNow(l: Look) { this.me.h.setLook(l); this.st = { ...this.st, look: l }; }
   setPose(p: Pose) { this.me.h.pose = p; }
 
-  async capture(): Promise<Blob | null> { this.render(); return new Promise((r) => this.canvas.toBlob(r, 'image/png')); }
+  /** Saves what is on the screen. `paint` gets the fresh frame and can return a copy with words on it. */
+  async capture(paint?: (frame: HTMLCanvasElement) => HTMLCanvasElement): Promise<Blob | null> { this.render(); const c = paint?.(this.canvas) ?? this.canvas; return new Promise((r) => c.toBlob(r, 'image/png')); }
 
   // ---------- walking ----------
   private freeNear(x: number, z: number) { for (let r = 0; r < 8; r += 0.4) for (let a = 0; a < 6.28; a += 0.5) { const X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; if (walkable(X, Z, !!this.st?.owned.includes('land'))) return { x: X, z: Z }; } return { x: KOLAM[0] + 3.5, z: KOLAM[1] + 3 }; }
@@ -450,7 +455,7 @@ export class World {
     const kp = this.kolam.progress; kp.value = this.st.reduce ? this.kolamTo : kp.value + clamp(this.kolamTo - kp.value, -dt * 1.4, dt * 0.24); if (this.sparkle > 0 && kp.value < this.kolamTo - 0.004) { const p = this.kolam.tipAt(kp.value); this.burst.emit(1, [p.x, 0.12, p.z], 1, { spread: 0.05, speed: 0.4, up: 0.9, life: 0.7, size: 0.1, cols: ['#fff2c8', '#ffd27a'] }); } this.sparkle -= dt; if (this.st.frac >= 1 && this.st.coloured && this.mode !== 'scene') this.kolam.colour.value = lerp(this.kolam.colour.value, 1, dt * 1.5); else if (this.st.frac < 1 && this.mode !== 'scene') this.kolam.colour.value = 0;
     this.lamps.update(dt, this.time); if (this.owned.land.visible) this.owned.land.position.y = -26 * Math.pow(1 - this.landRise, 2.2); this.bloomNow = lerp(this.bloomNow, this.bloomTarget(), Math.min(1, dt * 1.2)); this.flowers.mesh.count = Math.round(this.bloomNow);
     // people
-    const h = this.me.h; if (this.mode === 'home' && !this.st.reduce) this.idleLife(dt); else if (this.mode === 'scene' || this.mode === 'focus') this.move(this.me, dt); uFoot.value.copy(h.pos); if (this.mode === 'focus') this.settleSeat();
+    const h = this.me.h; if (this.mode === 'home' && !this.st.reduce) this.idleLife(dt); else if (this.mode === 'scene' || this.mode === 'focus') this.move(this.me, dt); uFoot.value.copy(h.pos); if (this.mode === 'focus') this.settleSeat(); h.look = this.mode === 'photo' ? this.camera.position : null;
     const sw = Math.sin(this.time * 1.5) * (this.place?.id === 'swing' && this.seated ? (this.st.reduce ? 0 : 0.2) : 0.05); this.swing.rotation.x = sw; if (this.place?.id === 'swing' && this.seated) { const L = 4.32, y = 5.55 - Math.cos(sw) * L, d = -Math.sin(sw) * L; h.pos.set(BANYAN[0] + 3.3 + Math.sin(0.9) * d, y - 0.62, BANYAN[1] + 1.2 + Math.cos(0.9) * d); h.root.rotation.x = 0; this.lap.position.copy(h.pos); this.lap.position.y += 0.62; }
     this.lantern.position.set(h.pos.x + Math.sin(h.heading + 0.5) * 1.1, h.pos.y + 1.7, h.pos.z + Math.cos(h.heading + 0.5) * 1.1); this.lantern.intensity = G.uNight.value * 7; h.update(dt); this.paatti.look = this.mode === 'focus' && h.pos.distanceTo(this.paatti.pos) < 9 ? h.pos.clone().setY(h.pos.y + 1.6) : null; this.paatti.update(dt); for (const c of this.crowd) if (c.h.root.visible) c.h.update(dt); this.animals(dt);
     const acc = -Math.sin(this.bellA) * 26 - this.bellV * 0.9; this.bellV += acc * dt; this.bellA += this.bellV * dt; this.bell.rotation.x = this.bellA;
@@ -468,6 +473,7 @@ export class World {
     if (this.tweenCam) { const c = this.tweenCam; c.t += run; const k = ease(Math.min(1, c.t / c.d)); n.t.lerpVectors(c.from.t, c.to.t, k); n.az = lerp(c.from.az, c.to.az, k); n.el = lerp(c.from.el, c.to.el, k); n.dist = lerp(c.from.dist, c.to.dist, k); n.fov = lerp(c.from.fov, c.to.fov, k); n.blur = lerp(c.from.blur, c.to.blur, k); if (c.t >= c.d) { this.tweenCam = null; c.done(); } }
     else { if (this.follow) w.t.copy(this.follow()); const k = this.st.reduce ? 1 : 1 - Math.exp(-dt * this.camLag), kr = this.st.reduce ? 1 : 1 - Math.exp(-dt * (this.drag ? 16 : this.camLag * 1.3)); n.t.lerp(w.t, k); n.az += (w.az - n.az) * kr; n.el += (w.el - n.el) * kr; n.dist += (w.dist * this.zoomK - n.dist) * k; n.fov += (w.fov - n.fov) * k; n.blur += (w.blur - n.blur) * k; }
     const c = this.camera, ce = Math.cos(n.el), narrow = c.aspect < 0.9 ? lerp(1, 1.5, clamp((0.9 - c.aspect) / 0.45, 0, 1)) : 1, D = n.dist * (this.mode === 'map' || this.mode === 'focus' ? 1 : narrow); c.position.set(n.t.x + Math.sin(n.az) * ce * D, n.t.y + Math.sin(n.el) * D, n.t.z + Math.cos(n.az) * ce * D);
+    if (this.mode === 'photo') c.position.y = Math.max(c.position.y, by(c.position.x, c.position.z) + 0.5);
     if (this.shake > 0.002) { this.shake *= Math.exp(-dt * 1.8); c.position.x += (Math.random() - 0.5) * this.shake; c.position.y += (Math.random() - 0.5) * this.shake; }
     c.lookAt(n.t); c.fov = n.fov; const ik = 1 - Math.exp(-dt * 4); this.inset.x += (this.insetTo.x - this.inset.x) * ik; this.inset.y += (this.insetTo.y - this.inset.y) * ik; const { clientWidth: W, clientHeight: H } = this.canvas; c.aspect = W / Math.max(1, H); c.setViewOffset(W, H, -this.inset.x, -this.inset.y, W, H); c.updateMatrixWorld();
     const p = this.post; p.focus = D; p.blur = this.st.quality === 'light' ? 0 : n.blur; p.exposure = this.sky.state.exp; p.sat = this.sky.state.sat; const s = this.sky.dir.clone().multiplyScalar(300).add(c.position).project(c); p.sunUv.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5); const vis = s.z < 1 && Math.abs(s.x) < 1.6 && Math.abs(s.y) < 1.6; p.ray = vis ? 0.4 * (1 - G.uNight.value * 0.8) * (1 - G.uStorm.value) : 0;

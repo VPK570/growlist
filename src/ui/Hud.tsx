@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { SEASON_DAYS, jobFor } from '../engine/plan';
+import { photoCaption, photoPlace } from '../engine/caption';
 import { balance, closedDays, resultOf, RULES } from '../engine/engine';
 import type { GameState } from '../engine/types';
 import { useStore } from '../store';
@@ -45,11 +46,12 @@ function Season({ g }: { g: GameState }) {
   );
 }
 
-export function PhotoHud({ take, zoom }: { take: () => void; zoom: (d: number) => void }) {
+export function PhotoHud({ g, take, zoom }: { g: GameState; take: () => void; zoom: (d: number) => void }) {
   const set = useStore((s) => s.set); const [flash, setFlash] = useState(0);
   return (
     <>
       {flash > 0 && <div className="flash" key={flash} />}
+      <p className="photo-caption"><b>{photoCaption(g)}</b><span>{photoPlace(g)}</span></p>
       <div className="dock"><button className="round" onClick={() => zoom(-1)} aria-label="Zoom out"><Icon n="minus" /></button><button className="btn main" onClick={() => { setFlash(flash + 1); sound.play('click'); take(); }}><Icon n="camera" />Save photo</button><button className="round" onClick={() => zoom(1)} aria-label="Zoom in"><Icon n="plus" /></button><button className="btn" onClick={() => set({ view: 'home' })}>Done</button></div>
     </>
   );

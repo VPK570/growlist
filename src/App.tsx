@@ -11,6 +11,8 @@ import type { ShopId } from './engine/types';
 import { Planner, type Hands } from './ui/Planner';
 import { FocusHud, PlacePicker } from './ui/Focus';
 import { Hud, PhotoHud } from './ui/Hud';
+import { photoCaption, photoPlace } from './engine/caption';
+import { withCaption } from './photo';
 import { DEFAULT_LOOK, Intro, Over, Setup } from './ui/Setup';
 import { Dialogs, Result } from './ui/Dialogs';
 import { KolamArt } from './ui/bits';
@@ -134,7 +136,7 @@ export function App() {
   }, [toggle]);
   useEffect(() => { document.documentElement.dataset.theme = settings.theme; }, [settings.theme]);
 
-  const photo = async () => { const b = await world.current?.capture(); if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${(g?.farmName ?? 'farm').replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-day-${g?.season.day ?? 1}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  const photo = async () => { await document.fonts?.load('700 40px "Baloo 2"').catch(() => {}); const now = useStore.getState().game; const b = await world.current?.capture(now ? (f) => withCaption(f, photoCaption(now), photoPlace(now)) : undefined); if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${(g?.farmName ?? 'farm').replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-day-${g?.season.day ?? 1}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   const play = view === 'home' && g;
   return (
     <div className={`app view-${view} ${load === 'none' ? 'flat' : ''}`} style={{ '--ph': 0 } as CSSProperties}>
@@ -146,7 +148,7 @@ export function App() {
       {view === 'setup' && <Setup onLook={setSetupLook} onPose={(p) => world.current?.setPose(p)} />}
       {play && !s.draftLook && <><Hud g={g} zoom={(d) => world.current?.zoom(d)} /><Planner g={g} hands={hands} /></>}
       {hover && play && <div className="hover" style={{ left: hover.x, top: hover.y }}>{hover.label}</div>}
-      {view === 'photo' && g && <PhotoHud take={photo} zoom={(d) => world.current?.zoom(d)} />}
+      {view === 'photo' && g && <PhotoHud g={g} take={photo} zoom={(d) => world.current?.zoom(d)} />}
       {view === 'place' && g && <PlacePicker g={g} world={world} flat={load !== 'ready'} />}
       {view === 'focus' && s.focus && g && <FocusHud g={g} run={s.focus} amb={amb} setAmb={setAmb} toggle={toggle} />}
       {view === 'closing' && load === 'ready' && <button className="btn skip" onClick={() => world.current?.skip()}>Skip</button>}
