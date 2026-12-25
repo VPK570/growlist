@@ -9,7 +9,7 @@ import { lampsOf, locked, useStore, type Tab } from '../store';
 import { Icon, KolamArt, plural } from './bits';
 
 export interface Hands { toggle: (kind: 'task' | 'habit', id: string) => void; close: () => void; buy: (id: ShopId) => void; click: () => void }
-const TABS: [Tab, string][] = [['today', 'Today']];
+const TABS: [Tab, string][] = [['today', 'Today'], ['habits', 'Habits']];
 
 export function Planner({ g, hands }: { g: GameState; hands: Hands }) {
   const tab = useStore((s) => s.tab), set = useStore((s) => s.set), open = useStore((s) => s.open);
@@ -19,7 +19,7 @@ export function Planner({ g, hands }: { g: GameState; hands: Hands }) {
         {TABS.map(([id, name]) => <button key={id} aria-current={tab === id && open ? 'page' : undefined} onClick={() => { hands.click(); set({ tab: id, open: true }); }}>{name}</button>)}
         <button className="fold" aria-expanded={open} aria-label={open ? 'Hide planner' : 'Show planner'} onClick={() => set({ open: !open })}><Icon n={open ? 'down' : 'up'} /></button>
       </nav>
-      {open && <Today g={g} hands={hands} />}
+      {open && (tab === 'today' ? <Today g={g} hands={hands} /> : <div className="page" key={tab}><Habits g={g} hands={hands} /></div>)}
     </section>
   );
 }
@@ -100,6 +100,26 @@ function Trouble({ g, buy }: { g: GameState; buy: (id: ShopId) => void }) {
 }
 function BuyButton({ g, id, buy, label = 'Buy' }: { g: GameState; id: ShopId; buy: (id: ShopId) => void; label?: string }) {
   const c = E.canBuy(g, id), it = SHOP.find((x) => x.id === id)!; return <button className="btn small" disabled={!c.ok} onClick={() => buy(id)} aria-label={`${label === 'Buy' ? `Buy ${it.name}` : label}, ${it.price} points`}>{c.ok ? <>{label === 'Buy' ? '' : `${label} `}<Icon n="coin" s={17} />{it.price}</> : c.why}</button>;
+}
+
+function Habits({ g, hands }: { g: GameState; hands: Hands }) {
+  const s = useStore(); const se = g.season; const [edit, setEdit] = useState<string | null>(null);
+  return (
+    <>
+      <h1>Habits</h1><p className="lead">Habits load into every day by themselves.</p>
+      {g.habits.map((h) => { const n = Object.keys(h.done).filter((k) => k.startsWith(`${se.n}:`)).length, run = E.habitRun(h, se), today = E.isHabitDone(h, se); return (
+        <article className="habit" key={h.id}>
+          <header>
+            <button className="hole" role="checkbox" aria-checked={today} aria-label={`${h.title}, today`} onClick={() => hands.toggle('habit', h.id)}>{today && <Icon n="tick" s={18} />}</button>
+            {edit === h.id ? <input className="edit" autoFocus defaultValue={h.title} aria-label="Edit habit" onBlur={(e) => { s.editHabit(h.id, { title: e.target.value }); setEdit(null); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /> : <h2>{h.title}</h2>}
+            <span className="tools"><button onClick={() => s.editHabit(h.id, { goal: !h.goal })} aria-pressed={h.goal} className={h.goal ? 'on' : ''} aria-label="Counts towards my goal" title="Counts towards my goal"><Icon n="link" s={18} /></button><button onClick={() => setEdit(h.id)} aria-label={`Edit ${h.title}`}><Icon n="pen" s={18} /></button><button onClick={() => s.removeHabit(h.id)} aria-label={`Delete ${h.title}`}><Icon n="trash" s={18} /></button></span>
+          </header>
+          <div className="grid30" role="img" aria-label={`${h.title}: done on ${plural(n, 'day')} this season`}>{Array.from({ length: SEASON_DAYS }, (_, i) => { const d = i + 1, on = E.isHabitDone(h, se, d); return <i key={d} className={on ? 'on' : d < se.day ? 'miss' : d === se.day ? 'now' : ''} />; })}</div>
+          <p>{n ? `Done on ${n} of ${plural(se.day, 'day')}${run > 1 ? `, ${run} running` : ''}.` : 'Not done yet this season.'}{h.goal ? ' Counts as goal work.' : ''}</p>
+        </article>); })}
+      <ul className="strips"><AddStrip placeholder="Add a daily habit" onAdd={(t) => s.addHabit(t, false)} first /></ul>
+    </>
+  );
 }
 
 export { locked };
