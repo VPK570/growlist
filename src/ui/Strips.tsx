@@ -46,7 +46,7 @@ export function AddStrip({ placeholder, onAdd, goals, first, id }: { placeholder
   const [v, setV] = useState(''); const [goal, setGoal] = useState(''); const ref = useRef<HTMLInputElement>(null);
   const add = (e: FormEvent) => { e.preventDefault(); if (!v.trim()) return; onAdd(v, goal || undefined); setV(''); setGoal(''); ref.current?.focus(); };
   return (
-    <li className={`strip add ${first ? 'first' : ''}`}>
+    <li className={`strip add ${first ? 'first' : ''}`} data-tour={id === 'add-task' ? 'add' : undefined}>
       <form onSubmit={add}>
         <span className="hole"><Icon n="plus" s={16} /></span>
         <input ref={ref} id={id} value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} aria-label={placeholder} maxLength={140} autoComplete="off" enterKeyHint="done" />
