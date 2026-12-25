@@ -106,7 +106,7 @@ export function Over({ g, next, photo }: { g: GameState; next: (goals: GoalDraft
   const [goals, setGoals] = useState<Draft[]>(() => [blankGoal()]), ready = readGoals(goals); const full = se.results.filter((r) => r.outcome === 'full').length;
   if (plan) return (
     <form className="sheet" onSubmit={(e) => { e.preventDefault(); if (ready) next(ready); }}>
-      <div className="sheet-body"><h1>Season {se.n + 1}</h1>{open.length > 0 && goals.every(isBlank) && <button type="button" className="btn" onClick={() => setGoals(open.map((x) => blankGoal(x.title, x.steps.filter((y) => !y.done).map((y) => y.title))))}>Carry on with {open.length === 1 ? `“${open[0].title}”` : `your ${open.length} open goals`}</button>}<GoalsForm drafts={goals} set={setGoals} /></div>
+      <div className="sheet-body"><h1>Season {se.n + 1}</h1>{open.length > 0 && goals.every(isBlank) && <button type="button" className="btn" onClick={() => setGoals(open.map((x) => blankGoal(x.title, x.steps.filter((y) => !y.done).map((y) => y.title))))}>Carry on with {open.length === 1 ? `“${open[0].title}”` : `your ${open.length} open goals`}</button>}<GoalsForm drafts={goals} set={setGoals} />{!ready && goals.some((d) => !isBlank(d)) && <p className="hint">Each goal needs a name and at least {RULES.minSteps} steps.</p>}</div>
       <footer className="row"><button className="btn main big" disabled={!ready}>Start season {se.n + 1}</button><button type="button" className="btn big" onClick={() => setPlan(false)}>Back</button></footer>
     </form>);
   return (
