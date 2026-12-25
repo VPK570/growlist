@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_LOOK } from './look';
 import { balance, buy, canBuy, closeDay, goalProgress, harvestPoints, kolamSeed, newGame, seasonYield, setStep, toggleTask, uid } from './engine';
 import { RICE } from './plan';
 import type { GameState } from './types';
 
-const look = { skin: 0, hair: 0, hairColour: 0, outfit: 0, outfitColour: 0, extra: 0 };
+const look = DEFAULT_LOOK;
 const game = () => newGame({ farmName: 'T', look, goalTitle: 'G', steps: ['a', 'b', 'c'], habits: [], startDate: '2026-01-01' });
 
 /** Plays one day with d of n tasks done. */

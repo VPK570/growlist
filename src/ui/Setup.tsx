@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import type { GameState, Look } from '../engine/types';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { ExtraId, GameState, Gender, Look } from '../engine/types';
 import { RULES } from '../engine/engine';
-import { DEFAULT_LOOK, EXTRAS, HAIRS, HAIR_COLOURS, CLOTH, OUTFITS, SKINS } from '../world/looks';
+import { BEARDS, BOTTOMS, CLOTH, DEFAULT_LOOK, EXTRAS, GENDERS, HAIRS, HAIR_COLOURS, SKINS, TOPS, change, choices, migrateLook, startLook, takeOff, wear, type ExtraSlot } from '../engine/look';
 import { isGame, useStore } from '../store';
 import { Icon, plural } from './bits';
 export { DEFAULT_LOOK };
@@ -23,10 +23,35 @@ export function Restore({ load, label = 'Open a saved farm' }: { load: (g: GameS
   return <label className="file">{label}<input type="file" accept="application/json,.json" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { const d = JSON.parse(await f.text()); const g = d?.game ?? d; if (!isGame(g)) throw 0; setBad(false); load(g); } catch { setBad(true); } e.target.value = ''; }} />{bad && <b role="alert">That file isn’t a Growlist backup. Choose the .json file you downloaded from Settings.</b>}</label>;
 }
 
-export function Looks({ look, set }: { look: Look; set: (l: Look) => void }) {
-  const Sw = ({ k, label, cols }: { k: keyof Look; label: string; cols: string[] }) => <fieldset className="swatches"><legend>{label}</legend><div>{cols.map((c, i) => <button type="button" key={c} style={{ background: c }} aria-pressed={look[k] === i} aria-label={`${label} ${i + 1} of ${cols.length}`} onClick={() => set({ ...look, [k]: i })} />)}</div></fieldset>;
-  const Op = ({ k, label, names }: { k: keyof Look; label: string; names: string[] }) => <fieldset className="chips"><legend>{label}</legend><div>{names.map((n, i) => <button type="button" key={n} aria-pressed={look[k] === i} onClick={() => set({ ...look, [k]: i })}>{n}</button>)}</div></fieldset>;
-  return <><Sw k="skin" label="Skin" cols={SKINS} /><Op k="hair" label="Hair" names={HAIRS} /><Sw k="hairColour" label="Hair colour" cols={HAIR_COLOURS} /><Op k="outfit" label="Clothes" names={OUTFITS} /><Sw k="outfitColour" label="Clothes colour" cols={CLOTH} /><Op k="extra" label="Extra" names={EXTRAS} /></>;
+type Option<V extends string> = { v: V; name: string; hex?: string };
+/** One choice from a list. Colours show a swatch next to their name. */
+function Pick<V extends string>({ label, options, value, set }: { label: string; options: Option<V>[]; value: V; set: (v: V) => void }) {
+  const n = useId();
+  return <fieldset className="pick"><legend>{label}</legend><div>{options.map((o) => <label key={o.v} className={o.v === value ? 'on' : ''}><input type="radio" name={n} checked={o.v === value} onChange={() => set(o.v)} />{o.hex && <i className="dot" style={{ background: o.hex }} />}{o.name}</label>)}</div></fieldset>;
+}
+const named = <K extends string>(list: Record<K, { name: string; hex?: string }>, ids = Object.keys(list) as K[]): Option<K>[] => ids.map((v) => ({ v, name: list[v].name, hex: list[v].hex }));
+/** Slots with two or more extras, where wearing one takes off the other. */
+const SLOTS: [ExtraSlot, string][] = [['flower', 'Flowers'], ['ears', 'Earrings'], ['bindi', 'Bindi']];
+
+export function Looks({ look: given, set }: { look: Look; set: (l: Look) => void }) {
+  const look = migrateLook(given), g = look.gender, { top, bottom } = look.clothes, kept = useRef<Partial<Record<Gender, Look>>>({});
+  const tops = choices(TOPS, g), beards = choices(BEARDS, g), extras = choices(EXTRAS, g), single = extras.filter((x) => !SLOTS.some(([s]) => s === EXTRAS[x].slot) && !EXTRAS[x].always?.includes(g));
+  // Going back to an earlier choice brings its clothes back. A mix of both starts from what is on now.
+  const setGender = (gender: Gender) => { kept.current[g] = look; set(change(kept.current[gender] ?? (gender === 'any' ? look : startLook(gender)), { gender, skin: look.skin, hairColour: look.hairColour })); };
+  const dress = (p: Partial<Look['clothes']>) => set(change(look, { clothes: { ...look.clothes, ...p } }));
+  return <>
+    <Pick label="Your farmer" options={named(GENDERS)} value={g} set={setGender} />
+    <Pick label="Skin tone" options={named(SKINS)} value={look.skin} set={(skin) => set({ ...look, skin })} />
+    <Pick label="Hair" options={named(HAIRS, choices(HAIRS, g))} value={look.hair} set={(hair) => set({ ...look, hair })} />
+    <Pick label="Hair colour" options={named(HAIR_COLOURS)} value={look.hairColour} set={(hairColour) => set({ ...look, hairColour })} />
+    {beards.length > 1 && <Pick label="Beard" options={named(BEARDS, beards)} value={look.beard} set={(beard) => set({ ...look, beard })} />}
+    <Pick label="Clothes" options={named(BOTTOMS, choices(BOTTOMS, g))} value={bottom.id} set={(id) => dress({ bottom: { ...bottom, id } })} />
+    <Pick label={`${BOTTOMS[bottom.id].name} colour`} options={named(CLOTH, [...BOTTOMS[bottom.id].colours])} value={bottom.colour} set={(colour) => dress({ bottom: { ...bottom, colour } })} />
+    {tops.length > 1 && <Pick label="Top" options={named(TOPS, tops)} value={top.id} set={(id) => dress({ top: { ...top, id } })} />}
+    <Pick label={`${TOPS[top.id].name} colour`} options={named(CLOTH, [...TOPS[top.id].colours])} value={top.colour} set={(colour) => dress({ top: { ...top, colour } })} />
+    {SLOTS.map(([slot, label]) => { const ids = extras.filter((x) => EXTRAS[x].slot === slot); return ids.length > 0 && <Pick<ExtraId | 'none'> key={slot} label={label} options={[{ v: 'none', name: 'None' }, ...named(EXTRAS, ids)]} value={ids.find((x) => look.extras.includes(x)) ?? 'none'} set={(v) => set(v === 'none' ? takeOff(look, slot) : wear(look, v))} />; })}
+    <fieldset className="pick"><legend>Also wear</legend><div>{single.map((x) => { const on = look.extras.includes(x); return <label key={x} className={on ? 'on' : ''}><input type="checkbox" checked={on} onChange={() => set(on ? takeOff(look, EXTRAS[x].slot) : wear(look, x))} />{EXTRAS[x].name}</label>; })}</div></fieldset>
+  </>;
 }
 
 export function GoalForm({ title, setTitle, steps, setSteps }: { title: string; setTitle: (s: string) => void; steps: string[]; setSteps: (s: string[]) => void }) {

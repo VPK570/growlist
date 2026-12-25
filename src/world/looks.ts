@@ -1,10 +1,27 @@
-import type { Look } from '../engine/types';
+import { startLook } from '../engine/look';
+import type { BottomId, ClothColour, HairId, Look, SkinId, TopId } from '../engine/types';
 
-export const SKINS = ['#8a5535', '#a96c43', '#c48655', '#dba271', '#f0c39c'];
-export const HAIR_COLOURS = ['#1d1614', '#3b241a', '#7a3b22', '#8d8a88', '#5a3a6e'];
-export const CLOTH = ['#2f8f6a', '#d42a4a', '#2c6fae', '#ffb01f', '#7a4aa8', '#e0673a', '#e889b0', '#f3ecdc'];
-export const HAIRS = ['Short', 'Side swept', 'Plait with jasmine', 'Bun', 'Curls', 'Turban'];
-export const OUTFITS = ['Veshti and shirt', 'Saree', 'Pavadai', 'Lungi and tee'];
-export const EXTRAS = ['Nothing', 'Glasses', 'Shoulder towel', 'Straw hat', 'Headphones'];
-export const DEFAULT_LOOK: Look = { skin: 1, hair: 1, hairColour: 0, outfit: 0, outfitColour: 0, extra: 2 };
-export const PAATTI: Look = { skin: 1, hair: 3, hairColour: 3, outfit: 1, outfitColour: 4, extra: 1 };
+export { DEFAULT_LOOK } from '../engine/look';
+
+/** The grandmother on the thinnai. Violet is hers: the character screen doesn't offer it. */
+export const PAATTI: Look = {
+  gender: 'woman', skin: 'brown', hair: 'bun', hairColour: 'grey', beard: 'none',
+  clothes: { top: { id: 'blouse', colour: 'gold' }, bottom: { id: 'saree', colour: 'violet' } },
+  extras: ['jasmine', 'smallEarrings', 'roundBindi', 'glasses', 'bangles'],
+};
+
+type Villager = [TopId, ClothColour, BottomId, ClothColour, HairId, Partial<Look>];
+const VILLAGERS: Villager[] = [
+  ['blouse', 'gold', 'saree', 'pink', 'braid', { extras: ['jasmine', 'jhumka', 'roundBindi', 'bangles'] }],
+  ['tshirt', 'red', 'lungi', 'blue', 'sidePart', { beard: 'moustache', extras: ['towel'] }],
+  ['shirt', 'blue', 'veshti', 'white', 'slicked', { beard: 'full', extras: ['watch'] }],
+  ['blouse', 'red', 'halfSaree', 'green', 'doubleBraid', { hairColour: 'darkBrown', extras: ['rose', 'smallEarrings', 'halfDiamondBindi', 'bangles'] }],
+  ['shirt', 'white', 'veshti', 'gold', 'curly', { beard: 'stubble', extras: [] }],
+  ['blouse', 'white', 'saree', 'blue', 'bun', { hairColour: 'grey', extras: ['jasmine', 'smallEarrings', 'roundBindi', 'glasses', 'bangles'] }],
+];
+const SKIN: SkinId[] = ['deep', 'brown', 'warm', 'light'];
+/** One of the neighbours who come to help. `r` is a random number from 0 to 1. */
+export function villager(i: number, r: number): Look {
+  const [top, tc, bottom, bc, hair, more] = VILLAGERS[i % VILLAGERS.length];
+  return { ...startLook(top === 'blouse' ? 'woman' : 'man'), skin: SKIN[Math.floor(r * SKIN.length)], hair, clothes: { top: { id: top, colour: tc }, bottom: { id: bottom, colour: bc } }, ...more };
+}
