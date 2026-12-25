@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { longDate } from '../engine/dates';
+import { longDate, shortDate } from '../engine/dates';
 import * as E from '../engine/engine';
 import { jobFor, RICE, SEASON_DAYS } from '../engine/plan';
 import { SHOP } from '../engine/shop';
@@ -9,7 +9,7 @@ import { fieldText } from '../engine/params';
 import { Icon, KolamArt, plural } from './bits';
 
 export interface Hands { toggle: (kind: 'task' | 'habit', id: string) => void; close: () => void; buy: (id: ShopId) => void; click: () => void }
-const TABS: [Tab, string][] = [['today', 'Today'], ['habits', 'Habits'], ['goals', 'Goals'], ['farm', 'Farm']];
+const TABS: [Tab, string][] = [['today', 'Today'], ['habits', 'Habits'], ['goals', 'Goals'], ['farm', 'Farm'], ['kolams', 'Kolams']];
 
 export function Planner({ g, hands }: { g: GameState; hands: Hands }) {
   const tab = useStore((s) => s.tab), set = useStore((s) => s.set), open = useStore((s) => s.open);
@@ -19,7 +19,7 @@ export function Planner({ g, hands }: { g: GameState; hands: Hands }) {
         {TABS.map(([id, name]) => <button key={id} aria-current={tab === id && open ? 'page' : undefined} onClick={() => { hands.click(); set({ tab: id, open: true }); }}>{name}</button>)}
         <button className="fold" aria-expanded={open} aria-label={open ? 'Hide planner' : 'Show planner'} onClick={() => set({ open: !open })}><Icon n={open ? 'down' : 'up'} /></button>
       </nav>
-      {open && (tab === 'today' ? <Today g={g} hands={hands} /> : <div className="page" key={tab}>{tab === 'habits' ? <Habits g={g} hands={hands} /> : tab === 'goals' ? <Goals g={g} /> : <Farm g={g} hands={hands} />}</div>)}
+      {open && (tab === 'today' ? <Today g={g} hands={hands} /> : <div className="page" key={tab}>{tab === 'habits' ? <Habits g={g} hands={hands} /> : tab === 'goals' ? <Goals g={g} /> : tab === 'farm' ? <Farm g={g} hands={hands} /> : <Kolams g={g} />}</div>)}
     </section>
   );
 }
@@ -169,4 +169,18 @@ function Farm({ g, hands }: { g: GameState; hands: Hands }) {
   );
 }
 
+const BADGES: [string, string, string][] = [['first', 'First full day', 'Finish everything on one day'], ['streak', 'Six in a row', 'Six full days running'], ['halfway', 'Halfway', 'Reach day 15 with a job done'], ['goal', 'Goal done', 'Finish every step of a monthly goal'], ['harvest', 'First harvest', 'Bring in a crop'], ['golden', 'Golden field', 'Harvest with a yield of 90% or more']];
+function Kolams({ g }: { g: GameState }) {
+  const mins = g.focus.reduce((a, f) => a + f.minutes, 0);
+  return (
+    <>
+      <h1>Kolam book</h1><p className="lead">{g.kolams.length ? `Every full day draws its own kolam. You have ${plural(g.kolams.length, 'kolam')}.` : 'Finish a whole day and its kolam is saved here. No two days draw the same one.'}</p>
+      <div className="book">{[...g.kolams].reverse().map((k) => <figure key={`${k.season}-${k.day}`} className={k.coloured ? 'col' : ''}><KolamArt seed={k.seed} width={0.05} /><figcaption>{shortDate(k.date)}</figcaption></figure>)}{!g.kolams.length && [0, 1, 2].map((i) => <figure key={i} className="empty"><KolamArt seed={E.kolamSeed(g.season.n, g.season.day + i)} progress={0} width={0.05} /></figure>)}</div>
+      <h2>Marks earned</h2>
+      <ul className="badges">{BADGES.map(([id, n, t]) => <li key={id} className={g.badges.includes(id) ? 'on' : ''}><Icon n={{ first: 'lamp', streak: 'lamp', halfway: 'ear', goal: 'link', harvest: 'bag', golden: 'ear' }[id]!} s={26} /><div><h3>{n}</h3><p>{t}</p></div></li>)}</ul>
+      {mins > 0 && <><h2>Focus</h2><p>{plural(mins, 'minute')} across {plural(g.focus.length, 'session')}. Each session plants marigolds by the path.</p></>}
+      {g.past.length > 0 && <><h2>Past seasons</h2><ul className="ledger">{g.past.map((p) => <li key={p.n}><span>{p.goal}<small>Season {p.n}, {p.status === 'harvested' ? `${Math.round(p.yield * 100)}% yield` : 'lost to the flood'}</small></span><b>+{p.points}</b></li>)}</ul></>}
+    </>
+  );
+}
 export { locked };
