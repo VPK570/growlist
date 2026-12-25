@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { today } from './engine/dates';
 import * as E from './engine/engine';
 import type { CloseReport } from './engine/engine';
-import { fieldAfter } from './engine/params';
+import { closedDays, fieldAfter } from './engine/params';
 import type { GameState, Look, ShopId, Task } from './engine/types';
 import type { Quality } from './world/post';
 import type { PlaceId } from './world/World';
@@ -116,6 +116,7 @@ useStore.subscribe((s) => {
   try { localStorage.setItem(KEY, j); } catch { if (!warned) { warned = true; s.toast('This browser is not saving data. Download a backup from Settings.'); } }
   sound.setVolume(s.settings.volume);
 });
-export const field = (g: GameState, day = g.season.results.length) => fieldAfter(g.season, day);
+/** The field after `day` days, with today's job as far as it has got. */
+export const field = (g: GameState, day = closedDays(g.season)) => fieldAfter(g.season, day, E.dayTally(g).frac);
 /** The list as one row of lamps: tasks first, then habits. */
 export const lampsOf = (g: GameState) => [...g.tasks.filter((t) => t.day === g.season.day).map((t) => ({ kind: 'task' as const, id: t.id, title: t.title, done: t.done })), ...g.habits.map((h) => ({ kind: 'habit' as const, id: h.id, title: h.title, done: E.isHabitDone(h, g.season) }))];

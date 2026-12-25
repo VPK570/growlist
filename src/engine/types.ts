@@ -50,7 +50,7 @@ export interface Goal { title: string; steps: GoalStep[]; completedDay?: number 
 export interface WeekGoal { week: number; title: string; done: boolean }
 
 export interface JobRecord {
-  /** 0 = not done, 0.5 = half, 1 = done. */
+  /** Share of the job that is done, from 0 to 1. */
   credit: number;
   /** The most this job can still reach. Below 1 when it was late, had no fertilizer, or an attack was active. */
   cap: number;
@@ -91,6 +91,8 @@ export interface Season {
   harvest?: { yield: number; goal: number; points: number; sacks: number };
   pauseUsed?: boolean;
   pausedUntil?: string;
+  /** Share of the crop that has died, from 0 to 1. */
+  damage?: number;
 }
 
 export interface PointsEntry { id: string; amount: number; reason: string; season: number; day: number; at: number }
