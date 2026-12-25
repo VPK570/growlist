@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, isoDate, today } from './dates';
-import { balance, buy, canBuy, carryChoices, carryOver, closeDay, closedDays, dayTally, goalProgress, gradeDay, harvestPoints, kolamSeed, listDay, liveShare, newGame, nextSeason, patchesLost, pause, refresh, resultOf, RULES, seasonYield, setStep, settle, toggleTask, uid } from './engine';
+import { addGoal, balance, buy, canBuy, carryChoices, carryOver, closeDay, closedDays, dayTally, goalProgress, goalShare, goalsProgress, gradeDay, harvestPoints, kolamSeed, linkTask, listDay, liveShare, newGame, nextSeason, patchesLost, pause, refresh, removeGoal, removeStep, restoreGoal, resultOf, RULES, seasonYield, setStep, settle, toggleTask, uid } from './engine';
 import { kolam, strandSpans } from './kolam';
 import { fieldAfter } from './params';
 import { FERTILIZER_DAYS, RICE } from './plan';
@@ -8,12 +8,12 @@ import { DEFAULT_LOOK } from './look';
 import type { GameState } from './types';
 
 const look = DEFAULT_LOOK;
-const game = () => newGame({ farmName: 'T', look, goalTitle: 'G', steps: ['a', 'b', 'c'], habits: [], startDate: '2026-01-01' });
+const game = () => newGame({ farmerName: 'T', look, goals: [{ title: 'G', steps: ['a', 'b', 'c'] }], habits: [], startDate: '2026-01-01' });
 
 /** Puts n tasks on the open list, d of them done. */
 function plan(s: GameState, d: number, n: number, goal = false) {
   s = structuredClone(s);
-  for (let i = 0; i < n; i++) s.tasks.push({ id: uid(), title: `t${i}`, day: listDay(s.season), done: i < d, goal: goal && i === 0 });
+  for (let i = 0; i < n; i++) s.tasks.push({ id: uid(), title: `t${i}`, day: listDay(s.season), done: i < d, ...(goal && i === 0 ? { goalId: s.goals[0].id } : {}) });
   return refresh(s);
 }
 const close = (s: GameState) => { const r = closeDay(s, s.season.date); return { s: r.state, r: r.report! }; };
@@ -325,28 +325,92 @@ describe('harvest and goal', () => {
   });
   it('pays 150 once and locks progress when the goal is finished early', () => {
     let s = game();
-    for (const st of s.goal.steps) s = setStep(s, st.id, true).state;
+    for (const st of s.goals[0].steps) s = setStep(s, st.id, true).state;
     expect(balance(s)).toBe(250);
-    s.goal.steps.push({ id: 'x', title: 'more', done: false, stretch: true });
-    expect(goalProgress(s.goal)).toBe(1);
-    s = setStep(s, s.goal.steps[0].id, false).state;
-    s = setStep(s, s.goal.steps[0].id, true).state;
+    s.goals[0].steps.push({ id: 'x', title: 'more', done: false, stretch: true });
+    expect(goalProgress(s.goals[0])).toBe(1);
+    s = setStep(s, s.goals[0].steps[0].id, false).state;
+    s = setStep(s, s.goals[0].steps[0].id, true).state;
     expect(balance(s)).toBe(250);
   });
   it('ticking a step in Today ticks it in Goals and pays like a goal task', () => {
     let s = game();
-    s.tasks.push({ id: 't', title: 'a', day: 1, done: false, goal: true, stepId: s.goal.steps[0].id });
+    s.tasks.push({ id: 't', title: 'a', day: 1, done: false, goalId: s.goals[0].id, stepId: s.goals[0].steps[0].id });
     s = toggleTask(s, 't').state;
-    expect(s.goal.steps[0].done).toBe(true);
+    expect(s.goals[0].steps[0].done).toBe(true);
     expect(balance(s)).toBe(115);
-    s = setStep(s, s.goal.steps[0].id, false).state;
+    s = setStep(s, s.goals[0].steps[0].id, false).state;
     expect([s.tasks[0].done, balance(s)]).toEqual([false, 100]);
   });
   it('yield counts each job by its share', () => expect(seasonYield(play(run(4), 1, 4).s.season)).toBeCloseTo(4.25 / 30));
   it('a new season keeps points and starts with 7 lives', () => {
-    const old = settle(game(), '2026-03-01').state, s = nextSeason(old, 'H', ['a', 'b', 'c'], '2026-03-01');
+    const old = settle(game(), '2026-03-01').state, s = nextSeason(old, [{ title: 'H', steps: ['a', 'b', 'c'] }], '2026-03-01');
     expect(s.season).toMatchObject({ n: 2, day: 1, date: '2026-03-01', lives: 7 });
     expect(balance(s)).toBe(balance(old));
+  });
+});
+
+describe('several goals', () => {
+  const draft = (title: string) => ({ title, steps: ['a', 'b', 'c'] });
+  const goals = (n: number) => newGame({ farmerName: 'T', look, goals: Array.from({ length: n }, (_, i) => draft(`G${i}`)), habits: [], startDate: '2026-01-01' });
+  /** Finishes a goal and says what it paid. */
+  const finish = (s: GameState, i: number) => { const was = balance(s); let r = { state: s, completed: null as null | { points: number } }; for (const x of s.goals[i].steps) r = setStep(r.state, x.id, true); expect(balance(r.state) - was).toBe(r.completed!.points); return r.state; };
+
+  it.each([1, 2, 3, 4, 5, 6, 7])('%i goals share exactly 150', (n) => {
+    let s = goals(n); const paid: number[] = [];
+    for (let i = 0; i < n; i++) { const was = balance(s); s = finish(s, i); paid.push(balance(s) - was); }
+    expect(paid.reduce((a, b) => a + b)).toBe(150);
+    expect(Math.max(...paid) - Math.min(...paid)).toBeLessThanOrEqual(1);
+    expect(goalsProgress(s)).toBe(1);
+  });
+  it('still add up when a goal is added or deleted on the way', () => {
+    let s = finish(goals(2), 0); expect(balance(s)).toBe(175);
+    s = addGoal(s, draft('new')); expect(goalShare(s)).toBe(38);
+    s = finish(s, 2); s = finish(s, 1); expect(balance(s)).toBe(250);
+    let t = finish(goals(3), 0); t = removeGoal(t, t.goals[1].id); t = finish(t, 1); expect(balance(t)).toBe(250);
+  });
+  it('adding, finishing and deleting goals never pays more', () => {
+    let s = goals(1);
+    for (let i = 0; i < 20; i++) { s = addGoal(s, draft(`x${i}`)); s = finish(s, 1); const before = s; s = removeGoal(s, s.goals[1].id); if (i % 2) { s = restoreGoal(s, before, before.goals[1].id); s = removeGoal(s, before.goals[1].id); } expect(balance(s)).toBeLessThanOrEqual(250); }
+    const was = balance(s); s = removeGoal(addGoal(s, draft('y')), s.goals[0].id); expect(balance(s)).toBe(was);
+  });
+  it('has room for 7, and always keeps one', () => {
+    let s = goals(7); expect(addGoal(s, draft('8th'))).toBe(s);
+    s = goals(1); expect(removeGoal(s, s.goals[0].id)).toBe(s);
+  });
+  it('a task for any goal is goal work, and pays 15 once linked', () => {
+    let s = plan(goals(2), 1, 1); expect([balance(s), dayTally(s).goalWork]).toEqual([110, false]);
+    s = linkTask(s, s.tasks[0].id, s.goals[1].id); expect([balance(s), dayTally(s).goalWork]).toEqual([115, true]);
+    expect(linkTask(s, s.tasks[0].id, 'nope')).toBe(s);
+    s = linkTask(s, s.tasks[0].id, undefined); expect([balance(s), dayTally(s).goalWork]).toEqual([110, false]);
+  });
+  it('days of work on different goals add up to one free bag', () => {
+    let s = goals(3); for (let i = 0; i < 3; i++) { s = plan(s, 1, 1); s = close(linkTask(s, s.tasks.at(-1)!.id, s.goals[i].id)).s; }
+    expect(s).toMatchObject({ bags: 1, season: { goalDays: 0 } });
+  });
+  it('the harvest counts the progress of every goal', () => {
+    let s = finish(goals(2), 0); s = setStep(s, s.goals[1].steps[0].id, true).state;
+    expect(goalsProgress(s)).toBeCloseTo(2 / 3);
+    while (s.season.status === 'growing') s = full(s).s;
+    const { yield: y, points } = s.season.harvest!; expect(points).toBe(harvestPoints(y, 2 / 3));
+  });
+  it('deleting a goal keeps its tasks as ordinary ones, and undo links them again', () => {
+    let s = goals(2); const [a, b] = s.goals;
+    s.tasks.push({ id: 't', title: 'a', day: 1, done: false, goalId: b.id, stepId: b.steps[0].id });
+    s = toggleTask(s, 't').state; expect(balance(s)).toBe(115);
+    const gone = removeGoal(s, b.id);
+    expect(gone.goals.map((g) => g.id)).toEqual([a.id]);
+    expect([gone.tasks[0].goalId, gone.tasks[0].stepId, gone.tasks[0].done, balance(gone)]).toEqual([undefined, undefined, true, 110]);
+    const back = restoreGoal(gone, s, b.id);
+    expect([back.goals, back.tasks, balance(back)]).toEqual([s.goals, s.tasks, 115]);
+    const off = restoreGoal(toggleTask(gone, 't').state, s, b.id);
+    expect([off.tasks[0].goalId, off.tasks[0].stepId]).toEqual([b.id, undefined]);
+  });
+  it('a task whose step was deleted can still be ticked', () => {
+    let s = addGoal(goals(1), { title: 'H', steps: ['a', 'b', 'c', 'd'] }); const x = s.goals[1].steps[3];
+    s.tasks.push({ id: 't', title: 'd', day: 1, done: false, goalId: s.goals[1].id, stepId: x.id });
+    s = carryOver(close(s).s, true); s = removeStep(s, x.id);
+    expect(toggleTask(s, s.tasks.at(-1)!.id).done).toBe(true);
   });
 });
 

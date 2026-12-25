@@ -27,8 +27,8 @@ export interface Task {
   day: number;
   done: boolean;
   doneAt?: number;
-  /** Tied to the monthly goal. */
-  goal: boolean;
+  /** The monthly goal it is for. */
+  goalId?: string;
   /** When the task is a goal step pulled into today. */
   stepId?: string;
   /** Only on lists from before version 2: never counts for or against the day. */
@@ -47,7 +47,10 @@ export interface Habit {
 }
 
 export interface GoalStep { id: string; title: string; done: boolean; /** Farm day, for showing. */ doneDay?: number; /** List day, for counting goal work. */ doneList?: number; stretch?: boolean }
-export interface Goal { title: string; steps: GoalStep[]; completedDay?: number }
+/** One of the month's goals. */
+export interface Goal { id: string; title: string; steps: GoalStep[]; completedDay?: number }
+/** What people type before a goal exists. */
+export interface GoalDraft { title: string; steps: string[] }
 export interface WeekGoal { week: number; title: string; done: boolean }
 
 export interface JobRecord {
@@ -156,11 +159,15 @@ export interface FocusSession { id: string; minutes: number; label: string; plac
 export interface KolamEntry { season: number; day: number; seed: number; date: string; coloured: boolean }
 
 export interface GameState {
-  v: 2;
-  farmName: string;
+  v: 3;
+  /** The farmer's name. Missing until someone from before version 3 has been asked, and empty when they left it out. */
+  farmerName?: string;
+  /** From before version 3, when farms had names. Kept so nothing is lost, and never shown. */
+  oldFarmName?: string;
   look: Look;
   season: Season;
-  goal: Goal;
+  /** Never empty. */
+  goals: Goal[];
   weekGoals: WeekGoal[];
   tasks: Task[];
   habits: Habit[];
@@ -170,5 +177,5 @@ export interface GameState {
   kolams: KolamEntry[];
   focus: FocusSession[];
   badges: string[];
-  past: { n: number; status: SeasonStatus; goal: string; yield: number; points: number; endDate: string }[];
+  past: { n: number; status: SeasonStatus; /** Titles of all its goals. */ goal: string; yield: number; points: number; endDate: string }[];
 }
