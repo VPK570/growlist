@@ -20,6 +20,7 @@ export function Dialogs({ g, startFocus }: { g: GameState; startFocus: (p: Place
       {d === 'checkin' && <Checkin g={g} close={close} />}
       {d === 'focus' && <FocusBox g={g} close={close} start={startFocus} />}
       {d === 'help' && <Help close={close} />}
+      {d === 'away' && <Away g={g} close={close} />}
       {d === 'goaldone' && <Dialog title="Goal done" onClose={close}><p>You finished every step of “{g.goal.title}”. That’s 150 points, and a finished goal doubles what the harvest pays.</p><p>There’s still time this season. You can add stretch steps in the Goals tab, and they’ll keep counting as goal work.</p><footer className="row"><button className="btn main" onClick={close}>Keep growing</button><button className="btn" onClick={() => { close(); s.set({ tab: 'goals', open: true, view: 'home' }); }}>Add a stretch step</button></footer></Dialog>}
     </>
   );
@@ -76,4 +77,9 @@ export function Result({ g, rep, next, photo }: { g: GameState; rep: CloseReport
       <div className="row"><button id="next-day" className="btn main big" onClick={next}>{rep.seasonOver ? 'See the season' : `Start day ${r.day + 1}`}</button><button className="round" onClick={photo} aria-label="Save photo"><Icon n="camera" /></button></div>
     </section>
   );
+}
+
+function Away({ g, close }: { g: GameState; close: () => void }) {
+  const a = useStore((s) => s.away); const c = (o: string) => a.filter((r) => r.result.outcome === o).length; const pts = a.reduce((n, r) => n + r.result.points, 0); const at = a.find((r) => r.attack);
+  return <Dialog title={a.length === 1 ? `Day ${a[0].result.day} closed at midnight` : `${a.length} days closed while you were away`} onClose={close}><p>{[c('full') && plural(c('full'), 'full day'), c('half') && plural(c('half'), 'half day'), c('rest') && plural(c('rest'), 'rest day'), c('missed') && plural(c('missed'), 'missed day')].filter(Boolean).join(', ')}. {pts > 0 && `You earned ${pts} points.`}</p>{at && <p>{ATTACK[a.filter((r) => r.attack).at(-1)!.attack!]}</p>}<footer className="row"><button className="btn main" onClick={close}>{g.season.status === 'growing' ? `Go to day ${g.season.day}` : 'See the season'}</button></footer></Dialog>;
 }
