@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SEASON_DAYS, jobFor } from '../engine/plan';
 import { balance } from '../engine/engine';
 import type { GameState } from '../engine/types';
-import { useStore } from '../store';
+import { lampsOf, useStore, type FocusRun } from '../store';
 import { sound } from '../audio/audio';
 import type { Spot } from '../world/World';
 import { Icon, plural } from './bits';
@@ -68,5 +68,22 @@ export function PhotoHud({ take, zoom }: { take: () => void; zoom: (d: number) =
       {flash > 0 && <div className="flash" key={flash} />}
       <div className="dock"><button className="round" onClick={() => zoom(-1)} aria-label="Zoom out"><Icon n="minus" /></button><button className="btn main" onClick={() => { setFlash(flash + 1); sound.play('click'); take(); }}><Icon n="camera" />Save photo</button><button className="round" onClick={() => zoom(1)} aria-label="Zoom in"><Icon n="plus" /></button><button className="btn" onClick={() => set({ view: 'home' })}>Done</button></div>
     </>
+  );
+}
+
+const clock = (ms: number) => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+export function FocusHud({ g, run, amb, setAmb, toggle }: { g: GameState; run: FocusRun; amb: { rain: boolean; night: boolean }; setAmb: (a: { rain: boolean; night: boolean }) => void; toggle: (k: 'task' | 'habit', id: string) => void }) {
+  const s = useStore(); const [, tick] = useState(0); const left = run.done ? 0 : run.paused ? run.left : Math.max(0, run.endsAt - Date.now()); const item = run.taskId ? lampsOf(g).find((l) => l.id === run.taskId) : undefined;
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 250); return () => clearInterval(t); }, []);
+  useEffect(() => { document.title = run.done ? 'Time’s up | Growlist' : `${clock(left)} ${run.label || 'Focus'} | Growlist`; }); useEffect(() => () => { document.title = 'Growlist'; }, []);
+  useEffect(() => { if (left > 0 || run.done || run.paused) return; sound.play('end'); s.logFocus(run, run.minutes); s.set({ focus: { ...run, done: true } }); }, [left > 0, run.done, run.paused]);
+  const leave = () => { if (!run.done) { const m = Math.floor((run.minutes * 6e4 - left) / 6e4); s.logFocus(run, m); if (m) s.toast(`${plural(m, 'minute')} of focus saved.`); } s.set({ focus: null, view: 'home' }); };
+  return (
+    <section className="focus-hud" aria-label="Focus session">
+      {run.done ? <><h1>{plural(run.minutes, 'minute')} done</h1><p>New marigolds are growing by the path.</p>
+        <div className="row">{item && !item.done && <button className="btn main" onClick={() => { toggle(item.kind, item.id); leave(); }}>Tick off “{item.title}”</button>}<button className={`btn ${item && !item.done ? '' : 'main'}`} onClick={leave}>Back to my list</button><button className="btn" onClick={() => s.set({ focus: { ...run, done: false, paused: false, endsAt: Date.now() + run.minutes * 6e4 } })}>Another {run.minutes} minutes</button></div></>
+        : <><p className="what">{run.label || 'Focus'}</p><div className="time" role="timer" aria-label={`${clock(left)} left`}>{clock(left)}</div><div className="track"><i style={{ width: `${100 - (left / (run.minutes * 6e4)) * 100}%` }} /></div>
+          <div className="row"><button className="btn" onClick={() => s.set({ focus: run.paused ? { ...run, paused: false, endsAt: Date.now() + run.left } : { ...run, paused: true, left } })}><Icon n={run.paused ? 'play' : 'pause'} />{run.paused ? 'Resume' : 'Pause'}</button><button className={`btn ${amb.rain ? 'on' : ''}`} aria-pressed={amb.rain} onClick={() => setAmb({ ...amb, rain: !amb.rain })}><Icon n="rain" />Rain</button><button className={`btn ${amb.night ? 'on' : ''}`} aria-pressed={amb.night} onClick={() => setAmb({ ...amb, night: !amb.night })}><Icon n="stars" />Night</button><button className="btn" onClick={leave}>End early</button></div></>}
+    </section>
   );
 }
