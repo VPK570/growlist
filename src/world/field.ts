@@ -378,4 +378,52 @@ export class Kolam3D {
   }
 }
 
+/** One clay lamp per task, set around the kolam. A finished task lights its lamp. */
+export class Lamps {
+  group = new THREE.Group();
+  readonly max = 16;
+  private bowls: THREE.InstancedMesh; private flames: THREE.InstancedMesh; private lit = new Float32Array(16); private target = new Float32Array(16);
+  light = new THREE.PointLight('#ff9a3c', 0, 15, 1.7);
+  n = 0; pos: THREE.Vector3[] = [];
+  constructor() {
+    const b = new Batch();
+    b.add(lathe([[0.001, 0.01], [0.12, 0.0], [0.2, 0.08], [0.235, 0.15], [0.2, 0.15], [0.12, 0.09], [0.001, 0.08]], 16), '#b5502e', { grad: [0.8, 1.15] });
+    b.add(new THREE.ConeGeometry(0.075, 0.13, 8), '#c4613a', { at: [0, 0.125, 0.225], rot: [1.75, 0, 0] }); b.add(cyl(0.185, 0.185, 0.02, 14), '#e2a73a', { at: [0, 0.125, 0] });
+    this.bowls = new THREE.InstancedMesh(b.build(), patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), { key: 'bowl' }), this.max);
+    this.bowls.castShadow = this.bowls.receiveShadow = true;
+    const fg = new THREE.PlaneGeometry(0.34, 0.62).translate(0, 0.27, 0);
+    fg.setAttribute('aOn', new THREE.InstancedBufferAttribute(this.lit, 1));
+    this.flames = new THREE.InstancedMesh(fg, new THREE.ShaderMaterial({
+      uniforms: { ...G }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: SHARED + `attribute float aOn; varying vec2 vU; varying float vO; varying float vI; void main(){ vU=uv; vO=aOn; vI=float(gl_InstanceID); vec4 c=viewMatrix*modelMatrix*instanceMatrix*vec4(0.,.12,.2,1.); vec3 p=position*aOn; p.x+=sin(uTime*9.+vI*2.)*.03*uv.y*uWind; c.xy+=p.xy; gl_Position=projectionMatrix*c; }`,
+      fragmentShader: SHARED + NOISE + `varying vec2 vU; varying float vO,vI; void main(){ vec2 p=vU-vec2(.5,.28); p.x*=1.6; p.x+=(vn(vec2(vU.y*4.-uTime*5.,vI))-.5)*.14*vU.y; float w=mix(.24,.02,smoothstep(0.,.62,p.y)); w*=smoothstep(-.24,.02,p.y); float f=smoothstep(w,w*.25,abs(p.x))*step(-.2,p.y);
+        vec3 c=mix(vec3(1.,.32,.04),vec3(1.,.86,.5),smoothstep(.9,.1,abs(p.x)/max(w,.01)+p.y*.8)); float halo=exp(-dot(p,p)*16.)*(.12+.3*uNight); gl_FragColor=vec4((c*f*2.6+vec3(1.,.5,.15)*halo)*vO,1.); }`,
+    }), this.max);
+    this.flames.frustumCulled = false; this.flames.renderOrder = 6;
+    this.light.position.set(KOLAM[0], 1.1, KOLAM[1] + 0.4);
+    this.group.add(this.bowls, this.flames, this.light);
+    this.layout(0);
+  }
+  layout(n: number) {
+    n = Math.min(this.max, n); if (n === this.n && this.pos.length === n) return;
+    this.n = n; this.pos = [];
+    const m = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion(), r = KOLAM_R + 0.42;
+    for (let i = 0; i < n; i++) {
+      const a = Math.PI / 2 + ((i - (n - 1) / 2) * Math.min(0.5, 5.6 / Math.max(1, n)));
+      const p = new THREE.Vector3(KOLAM[0] + Math.cos(a) * r, 0.05, KOLAM[1] + Math.sin(a) * r); this.pos.push(p);
+      m.compose(p, q.setFromEuler(e.set(0, -a + Math.PI / 2, 0)), new THREE.Vector3(1.15, 1.15, 1.15));
+      this.bowls.setMatrixAt(i, m); this.flames.setMatrixAt(i, m);
+    }
+    this.bowls.count = this.flames.count = n; this.bowls.instanceMatrix.needsUpdate = this.flames.instanceMatrix.needsUpdate = true;
+    this.bowls.computeBoundingSphere();
+  }
+  set(on: boolean[]) { this.layout(on.length); on.slice(0, this.max).forEach((v, i) => (this.target[i] = v ? 1 : 0)); }
+  update(dt: number, time: number) {
+    let sum = 0;
+    for (let i = 0; i < this.max; i++) { const t = i < this.n ? this.target[i] : 0; this.lit[i] += (t - this.lit[i]) * Math.min(1, dt * 5); sum += this.lit[i]; }
+    this.flames.geometry.attributes.aOn.needsUpdate = true;
+    this.light.intensity = Math.min(1, sum / 5) * (4 + 20 * G.uNight.value) * (0.92 + 0.08 * Math.sin(time * 11) * Math.sin(time * 7.3));
+  }
+}
+
 export { leafMaterial, rim };
