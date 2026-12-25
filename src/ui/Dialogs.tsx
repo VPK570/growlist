@@ -1,27 +1,30 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import * as E from '../engine/engine';
-
+import { longDate, today } from '../engine/dates';
 import { jobFor, SEASON_DAYS } from '../engine/plan';
 import type { CloseReport } from '../engine/engine';
 import type { GameState } from '../engine/types';
 import { lampsOf, useStore } from '../store';
-import type { PlaceId } from '../world/World';
+import type { PlaceId, World } from '../world/World';
 import { Dialog, Icon, KolamArt, Pick, plural, Switch } from './bits';
+import { Looks, Restore } from './Setup';
 
 const PLACES: { id: PlaceId; name: string; line: string; needs?: 'swing' | 'land' }[] = [
   { id: 'banyan', name: 'Under the banyan', line: 'Shade and rustling leaves' }, { id: 'pond', name: 'By the lotus pond', line: 'Slow water' }, { id: 'thinnai', name: 'On the thinnai', line: 'The front bench, next to Paatti' },
   { id: 'well', name: 'At the well', line: 'Birds and water' }, { id: 'swing', name: 'On the banyan swing', line: 'Buy the swing in the Farm tab', needs: 'swing' }, { id: 'mango', name: 'In the mango grove', line: 'Buy extra land in the Farm tab', needs: 'land' },
 ];
 
-export function Dialogs({ g, startFocus }: { g: GameState; startFocus: (p: PlaceId, m: number, label: string, id?: string) => void }) {
+export function Dialogs({ g, startFocus, world }: { g: GameState; startFocus: (p: PlaceId, m: number, label: string, id?: string) => void; world: RefObject<World | null> }) {
   const s = useStore(); const close = () => s.set({ dialog: null, focusPlace: null, focusTask: null }); const d = s.dialog;
   return (
     <>
+      {d === 'settings' && <SettingsBox g={g} close={close} />}
       {d === 'checkin' && <Checkin g={g} close={close} />}
       {d === 'focus' && <FocusBox g={g} close={close} start={startFocus} />}
       {d === 'help' && <Help close={close} />}
       {d === 'away' && <Away g={g} close={close} />}
       {d === 'goaldone' && <Dialog title="Goal done" onClose={close}><p>You finished every step of “{g.goal.title}”. That’s 150 points, and a finished goal doubles what the harvest pays.</p><p>There’s still time this season. You can add stretch steps in the Goals tab, and they’ll keep counting as goal work.</p><footer className="row"><button className="btn main" onClick={close}>Keep growing</button><button className="btn" onClick={() => { close(); s.set({ tab: 'goals', open: true, view: 'home' }); }}>Add a stretch step</button></footer></Dialog>}
+      {s.draftLook && s.view === 'home' && <section className="sheet"><div className="sheet-body"><h1>Your farmer</h1><Looks look={s.draftLook} set={(l) => { s.set({ draftLook: l }); world.current?.setLookNow(l); }} /></div><footer className="row"><button className="btn main big" onClick={() => s.set({ game: { ...g, look: s.draftLook! }, draftLook: null })}>Save</button><button className="btn big" onClick={() => s.set({ draftLook: null })}>Cancel</button></footer></section>}
     </>
   );
 }
@@ -54,6 +57,32 @@ function Help({ close }: { close: () => void }) {
     <Dialog title="How it works" onClose={close}>
       <ul className="help"><li><b>Finish everything</b> and the day’s farm job gets done. That’s 20 points.</li><li><b>Finish half or more</b> and the job is half done. Finish the next day fully to complete it. Two half days in a row count as one missed day.</li><li><b>Finish less than half</b> and the job is missed. From day 3 that costs a life. The first brings pests, the second a drought, the third a flood.</li><li><b>Six full days in a row</b> earn 30 points and a rest day. You can save two.</li><li><b>Work on your goal for four days</b> and you get a free fertilizer bag.</li><li><b>On day 30</b> the harvest pays up to 500 points, depending on the crop and your goal.</li></ul>
       <h3>Keys</h3><dl className="keylist">{[['N', 'New task'], ['1 to 9', 'Tick a task or habit'], ['F', 'Focus'], ['W', 'Walk around'], ['P', 'Photo'], ['H', 'Hide or show the planner'], ['Esc', 'Go back, or skip a scene']].map(([k, t]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{t}</dd></div>)}</dl>
+    </Dialog>
+  );
+}
+
+function SettingsBox({ g, close }: { g: GameState; close: () => void }) {
+  const s = useStore(), x = s.settings, set = s.setSettings; const [sure, setSure] = useState(false); const paused = !!g.season.pausedUntil && g.season.pausedUntil > today(x.endsAt); const [days, setDays] = useState(3);
+  const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'growlist', game: g }, null, 1)], { type: 'application/json' })); a.download = `growlist-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  return (
+    <Dialog title="Settings" onClose={close} className="wide">
+      <h3>Sound</h3>
+      <Switch on={x.sound} set={(v) => set({ sound: v })}>Sound</Switch>
+      <label className="range">Volume<input type="range" min={0} max={1} step={0.05} value={x.volume} onChange={(e) => set({ volume: +e.target.value })} /></label>
+      <label className="range">Veena music<input type="range" min={0} max={1} step={0.05} value={x.music} onChange={(e) => set({ music: +e.target.value })} /></label>
+      <h3>Your day</h3>
+      <Pick label="The day closes" value={x.auto ? 'auto' : 'button'} set={(v) => set({ auto: v === 'auto' })} options={[['button', 'When I press the button'], ['auto', 'By itself at midnight']]} />
+      {x.auto && <><Pick label="My day really ends at" value={x.endsAt} set={(v) => set({ endsAt: v })} options={[[0, 'Midnight'], [1, '1 am'], [2, '2 am'], [3, '3 am']]} /><p className="hint">The list locks at noon. Tasks you add later are extras and never count against the day.</p>
+        {paused ? <p className="hint">The season is paused until {longDate(g.season.pausedUntil!)}.</p> : g.season.pauseUsed ? <p className="hint">You’ve used this season’s pause.</p> : <div className="row"><label className="range">Pause the season for<select value={days} onChange={(e) => setDays(+e.target.value)}>{[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{plural(n, 'day')}</option>)}</select></label><button className="btn small" onClick={() => s.pause(days)}>Pause</button><small>Once a season, for illness or travel.</small></div>}</>}
+      <h3>The world</h3>
+      <Pick label="The sky follows" value={x.sky} set={(v) => set({ sky: v })} options={[['tasks', 'My progress today'], ['clock', 'The real time']]} />
+      <Pick label="Graphics" value={x.quality} set={(v) => set({ quality: v })} options={[['auto', 'Automatic'], ['full', 'Full'], ['balanced', 'Balanced'], ['light', 'Light']]} />
+      <Pick label="Motion" value={x.motion} set={(v) => set({ motion: v })} options={[['system', 'Same as my device'], ['full', 'Full'], ['reduced', 'Reduced']]} />
+      <Pick label="Planner colour" value={x.theme} set={(v) => set({ theme: v })} options={[['dark', 'Dark'], ['light', 'Light']]} />
+      <div className="row"><button className="btn" onClick={() => { close(); s.set({ draftLook: { ...g.look }, view: 'home', preview: null }); }}>Change my farmer</button><button className="btn" onClick={() => s.set({ dialog: 'help' })}>How it works</button></div>
+      <h3>Your data</h3><p className="hint">Everything is saved in this browser only. Download a backup to move it or keep it safe.</p>
+      <div className="row"><button className="btn" onClick={save}>Download backup</button><Restore label="Open a backup" load={(n) => { s.load(n); s.toast('Backup opened.'); }} /></div>
+      {sure ? <div className="trouble"><p><b>Delete {g.farmName} and start over?</b> This removes your farm, list, points and kolams from this browser. It can’t be undone.</p><div className="row"><button className="btn bad" onClick={s.reset}>Delete my farm</button><button className="btn" onClick={() => setSure(false)}>Keep it</button></div></div> : <button className="btn quiet" onClick={() => setSure(true)}>Start over</button>}
     </Dialog>
   );
 }
