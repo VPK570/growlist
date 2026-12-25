@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { balance, buy, canBuy, closeDay, goalProgress, harvestPoints, newGame, seasonYield, setStep, toggleTask, uid } from './engine';
+import { balance, buy, canBuy, closeDay, goalProgress, harvestPoints, kolamSeed, newGame, seasonYield, setStep, toggleTask, uid } from './engine';
 import { RICE } from './plan';
 import type { GameState } from './types';
 
@@ -177,5 +177,30 @@ describe('harvest and goal', () => {
   it('yield counts half jobs as half', () => {
     const s = half(run(4)).s;
     expect(seasonYield(s.season)).toBeCloseTo(4.5 / 30);
+  });
+});
+
+import { kolam, strandSpans } from './kolam';
+
+describe('kolam', () => {
+  it('is the same every time for a day, and different between days', () => {
+    expect(kolam(48)).toBe(kolam(48));
+    const all = new Set(Array.from({ length: 60 }, (_, d) => JSON.stringify(kolam(kolamSeed(1 + Math.floor(d / 30), (d % 30) + 1)).strands)));
+    expect(all.size).toBeGreaterThanOrEqual(56);
+  });
+  it('is made of closed loops that never touch a dot', () => {
+    for (let d = 1; d <= 60; d++) {
+      const k = kolam(1000 + d * 37 + 11);
+      const spans = strandSpans(k);
+      expect(spans.at(-1)!.end).toBeCloseTo(1);
+      let gap = 0, touch = 9;
+      for (const s of k.strands) {
+        expect(s[0]).toEqual(s.at(-1));
+        for (let i = 1; i < s.length; i++) gap = Math.max(gap, Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]));
+        for (const [x, y] of s) for (const [a, b] of k.dots) touch = Math.min(touch, Math.hypot(x - a, y - b));
+      }
+      expect(gap).toBeLessThan(0.12);
+      expect(touch).toBeGreaterThan(0.03);
+    }
   });
 });
