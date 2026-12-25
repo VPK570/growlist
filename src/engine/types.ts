@@ -129,8 +129,26 @@ export type ShopId =
   | 'flowers' | 'land' | 'cattle'
   | 'hens' | 'dog' | 'peacock' | 'lanterns' | 'swing' | 'colours';
 
+/** Who the farmer is. This decides which choices are offered; 'any' picks from both lists. */
+export type Gender = 'woman' | 'man' | 'any';
+export type SkinId = 'deep' | 'brown' | 'warm' | 'light' | 'fair';
+export type HairId = 'bun' | 'braid' | 'free' | 'doubleBraid' | 'sidePart' | 'slicked' | 'curly' | 'longTied';
+export type HairColourId = 'black' | 'darkBrown' | 'brown' | 'grey' | 'plum';
+export type BeardId = 'none' | 'moustache' | 'stubble' | 'full';
+export type ClothColour = 'pink' | 'white' | 'green' | 'blue' | 'gold' | 'red' | 'violet';
+export type TopId = 'blouse' | 'shirt' | 'tshirt';
+export type BottomId = 'saree' | 'halfSaree' | 'veshti' | 'lungi';
+export type ExtraId = 'rose' | 'jasmine' | 'smallEarrings' | 'jhumka' | 'roundBindi' | 'halfDiamondBindi' | 'glasses' | 'towel' | 'watch' | 'bangles';
+export interface Garment<Id extends string> { id: Id; colour: ClothColour }
+/** What the farmer looks like. The names, colours and rules for each id are in look.ts. */
 export interface Look {
-  skin: number; hair: number; hairColour: number; outfit: number; outfitColour: number; extra: number;
+  gender: Gender;
+  skin: SkinId;
+  hair: HairId; hairColour: HairColourId;
+  beard: BeardId;
+  clothes: { top: Garment<TopId>; bottom: Garment<BottomId> };
+  /** Everything worn on top, all at once. At most one per slot, in catalogue order. */
+  extras: ExtraId[];
 }
 
 export interface FocusSession { id: string; minutes: number; label: string; place: string; at: number }
