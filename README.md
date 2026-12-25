@@ -1,5 +1,7 @@
 # Growlist
 
+[![CI](https://github.com/VPK570/growlist/actions/workflows/ci.yml/badge.svg)](https://github.com/VPK570/growlist/actions/workflows/ci.yml)
+
 A to-do list and habit tracker set on a floating rice farm in Tamil Nadu. Finish your list for the day and your farmer does one real job in the field. Keep it up for 30 days and you bring in a harvest.
 
 ![The title screen: a floating island with a tiled house, a banyan and a golden rice field](docs/title.jpg)
