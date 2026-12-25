@@ -1,12 +1,12 @@
 import { useEffect, useState, type RefObject } from 'react';
 import * as E from '../engine/engine';
 import { longDate, today } from '../engine/dates';
-import { jobFor, SEASON_DAYS } from '../engine/plan';
+import { jobFor } from '../engine/plan';
 import type { CloseReport } from '../engine/engine';
 import type { GameState } from '../engine/types';
 import { lampsOf, useStore } from '../store';
 import type { PlaceId, World } from '../world/World';
-import { Dialog, Icon, KolamArt, Pick, plural, Switch } from './bits';
+import { Dialog, Icon, Pick, plural, Switch } from './bits';
 import { Looks, Restore } from './Setup';
 
 const PLACES: { id: PlaceId; name: string; line: string; needs?: 'swing' | 'land' }[] = [
@@ -45,7 +45,7 @@ function Checkin({ g, close }: { g: GameState; close: () => void }) {
   const s = useStore(); const w = E.weekOf(g.season.day), prev = g.weekGoals.find((x) => x.week === w - 1), now = g.weekGoals.find((x) => x.week === w); const [v, setV] = useState(now?.title ?? ''); const last = g.season.results.filter((r) => E.weekOf(r.day) === w - 1); const full = last.filter((r) => r.outcome === 'full').length;
   return (
     <Dialog title={`Paatti asks about week ${w}`} onClose={close}>
-      {w > 1 && <p>{full >= 5 ? `${full} full days last week. The field shows it.` : full ? `${plural(full, 'full day')} last week. That fed the field.` : 'Last week was a hard one. This one starts clean.'}</p>}
+      {w > 1 && <p>{full >= 5 ? `${full} days of work last week. The field shows it.` : full ? `${plural(full, 'day')} of work last week. That fed the field.` : 'Last week was a hard one. This one starts clean.'}</p>}
       {prev && <Switch on={prev.done} set={() => s.toggleWeekGoal(prev.week)}>Did you finish “{prev.title}”?</Switch>}
       <form onSubmit={(e) => { e.preventDefault(); if (!v.trim()) return; s.setWeekGoal(v); close(); s.toast('This week’s goal is set.'); }}><label className="field">What should be done by the end of this week?<input autoFocus value={v} onChange={(e) => setV(e.target.value)} maxLength={120} placeholder="Finish chapters 1 to 3" /></label><footer className="row"><button className="btn main" disabled={!v.trim()}>Set goal</button></footer></form>
     </Dialog>
@@ -55,14 +55,14 @@ function Checkin({ g, close }: { g: GameState; close: () => void }) {
 function Help({ close }: { close: () => void }) {
   return (
     <Dialog title="How it works" onClose={close}>
-      <ul className="help"><li><b>Finish everything</b> and the day’s farm job gets done. That’s 20 points.</li><li><b>Finish half or more</b> and the job is half done. Finish the next day fully to complete it. Two half days in a row count as one missed day.</li><li><b>Finish less than half</b> and the job is missed. From day 3 that costs a life. The first brings pests, the second a drought, the third a flood.</li><li><b>Six full days in a row</b> earn 30 points and a rest day. You can save two.</li><li><b>Work on your goal for four days</b> and you get a free fertilizer bag.</li><li><b>On day 30</b> the harvest pays up to 500 points, depending on the crop and your goal.</li></ul>
+      <ul className="help"><li><b>Each task</b> does its share of the day’s farm job and earns 10 points, or 15 if it’s for your monthly goal. The first 7 tasks a day earn points.</li><li><b>The day closes by itself at midnight.</b> Finish 75% of your tasks for a day of work. From 50% no life is lost, but the count of days in a row starts again.</li><li><b>Under 50%</b> uses one of your 7 lives. When all 7 are gone, a flood takes the crop.</li><li><b>Six days of work in a row</b> earn 30 points and a rest day. You can save two. On a rest day the farm stands still, and a saved one is used before a life is.</li><li><b>Yesterday’s unfinished tasks</b> can be added to today to finish yesterday’s farm job.</li><li><b>The crop needs fertilizer</b> on days 6, 12, 18 and 24. Three days of work on your goal earn a free bag. Without a bag, pests get into a few patches.</li><li><b>Habits</b> draw the day’s kolam. The farm doesn’t depend on them.</li><li><b>On day 30</b> the harvest pays up to 500 points, depending on the crop and your goal.</li></ul>
       <h3>Keys</h3><dl className="keylist">{[['N', 'New task'], ['1 to 9', 'Tick a task or habit'], ['F', 'Focus'], ['W', 'Walk around'], ['P', 'Photo'], ['H', 'Hide or show the planner'], ['Esc', 'Go back, or skip a scene']].map(([k, t]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{t}</dd></div>)}</dl>
     </Dialog>
   );
 }
 
 function SettingsBox({ g, close }: { g: GameState; close: () => void }) {
-  const s = useStore(), x = s.settings, set = s.setSettings; const [sure, setSure] = useState(false); const paused = !!g.season.pausedUntil && g.season.pausedUntil > today(x.endsAt); const [days, setDays] = useState(3);
+  const s = useStore(), x = s.settings, set = s.setSettings; const [sure, setSure] = useState(false); const paused = E.isPaused(g.season, today()); const [days, setDays] = useState(3);
   const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'growlist', game: g }, null, 1)], { type: 'application/json' })); a.download = `growlist-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   return (
     <Dialog title="Settings" onClose={close} className="wide">
@@ -71,9 +71,8 @@ function SettingsBox({ g, close }: { g: GameState; close: () => void }) {
       <label className="range">Volume<input type="range" min={0} max={1} step={0.05} value={x.volume} onChange={(e) => set({ volume: +e.target.value })} /></label>
       <label className="range">Veena music<input type="range" min={0} max={1} step={0.05} value={x.music} onChange={(e) => set({ music: +e.target.value })} /></label>
       <h3>Your day</h3>
-      <Pick label="The day closes" value={x.auto ? 'auto' : 'button'} set={(v) => set({ auto: v === 'auto' })} options={[['button', 'When I press the button'], ['auto', 'By itself at midnight']]} />
-      {x.auto && <><Pick label="My day really ends at" value={x.endsAt} set={(v) => set({ endsAt: v })} options={[[0, 'Midnight'], [1, '1 am'], [2, '2 am'], [3, '3 am']]} /><p className="hint">The list locks at noon. Tasks you add later are extras and never count against the day.</p>
-        {paused ? <p className="hint">The season is paused until {longDate(g.season.pausedUntil!)}.</p> : g.season.pauseUsed ? <p className="hint">You’ve used this season’s pause.</p> : <div className="row"><label className="range">Pause the season for<select value={days} onChange={(e) => setDays(+e.target.value)}>{[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{plural(n, 'day')}</option>)}</select></label><button className="btn small" onClick={() => s.pause(days)}>Pause</button><small>Once a season, for illness or travel.</small></div>}</>}
+      <p className="hint">Each day closes by itself at midnight.</p>
+      {paused ? <p className="hint">The season is paused until {longDate(g.season.pausedUntil!)}.</p> : g.season.pauseUsed ? <p className="hint">You’ve used this season’s pause.</p> : <div className="row"><label className="range">Pause the season for<select value={days} onChange={(e) => setDays(+e.target.value)}>{[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{plural(n, 'day')}</option>)}</select></label><button className="btn small" onClick={() => s.pause(days)}>Pause</button><small>Once a season, for illness or travel.</small></div>}
       <h3>The world</h3>
       <Pick label="The sky follows" value={x.sky} set={(v) => set({ sky: v })} options={[['tasks', 'My progress today'], ['clock', 'The real time']]} />
       <Pick label="Graphics" value={x.quality} set={(v) => set({ quality: v })} options={[['auto', 'Automatic'], ['full', 'Full'], ['balanced', 'Balanced'], ['light', 'Light']]} />
@@ -81,34 +80,36 @@ function SettingsBox({ g, close }: { g: GameState; close: () => void }) {
       <Pick label="Planner colour" value={x.theme} set={(v) => set({ theme: v })} options={[['dark', 'Dark'], ['light', 'Light']]} />
       <div className="row"><button className="btn" onClick={() => { close(); s.set({ draftLook: { ...g.look }, view: 'home', preview: null }); }}>Change my farmer</button><button className="btn" onClick={() => s.set({ dialog: 'help' })}>How it works</button></div>
       <h3>Your data</h3><p className="hint">Everything is saved in this browser only. Download a backup to move it or keep it safe.</p>
-      <div className="row"><button className="btn" onClick={save}>Download backup</button><Restore label="Open a backup" load={(n) => { s.load(n); s.toast('Backup opened.'); }} /></div>
+      <div className="row"><button className="btn" onClick={save}>Download backup</button><Restore label="Open a backup" load={(f) => { const ok = s.load(f); if (ok) s.toast('Backup opened.'); return ok; }} /></div>
       {sure ? <div className="trouble"><p><b>Delete {g.farmName} and start over?</b> This removes your farm, list, points and kolams from this browser. It can’t be undone.</p><div className="row"><button className="btn bad" onClick={s.reset}>Delete my farm</button><button className="btn" onClick={() => setSure(false)}>Keep it</button></div></div> : <button className="btn quiet" onClick={() => setSure(true)}>Start over</button>}
     </Dialog>
   );
 }
 
-const ATTACK = { pests: 'Pests got into the crop. Until you treat it, farm jobs count half. Pesticide costs 40 points in the Farm tab.', drought: 'The field dried out. Until it gets water, farm jobs count half. Emergency water costs 40 points in the Farm tab.', flood: 'That was the third missed day, and a flood took the crop.' };
-export function verdict(rep: CloseReport) {
-  const r = rep.result; return r.outcome === 'full' ? 'A full day' : r.outcome === 'half' ? 'Half a day’s work' : r.outcome === 'rest' ? 'A rest day' : 'This day was missed';
-}
+const ATTACK = { pests: 'With no fertilizer, pests got into a few patches of the crop. Pesticide in the Farm tab clears them.', flood: 'All 7 lives are used, and a flood took the crop.' };
+/** Shown when a season ends. */
 export function Result({ g, rep, next, photo }: { g: GameState; rep: CloseReport; next: () => void; photo: () => void }) {
-  const r = rep.result; const own = rep.jobsDone.filter((j) => j.day === Math.min(r.day, SEASON_DAYS)); const late = rep.jobsDone.filter((j) => j.day !== Math.min(r.day, SEASON_DAYS)); const job = jobFor(r.day);
   useEffect(() => { document.getElementById('next-day')?.focus(); }, []);
   return (
-    <section className="result" aria-label={`Day ${r.day} result`}>
-      {r.outcome === 'full' && <div className="medal"><KolamArt seed={E.kolamSeed(g.season.n, r.day)} size={104} /></div>}
-      <h1>{verdict(rep)}</h1>
-      <p>{rep.harvested ? 'The crop is cut, threshed and stacked.' : own.length ? (own[0].credit === 1 ? job.result : rep.noBag ? `${job.short} went ahead without fertilizer, so it counts half.` : rep.attackHalved ? `${job.short} counts half, because the field is still in trouble.` : `“${job.short}” is half done. A full day tomorrow finishes it.`) : r.secondHalf ? 'Two half days in a row count as one missed day.' : `“${job.short}” didn’t get done.${r.day < E.RULES.livesFrom ? ' No life is lost before day 3.' : ''}`}</p>
-      {rep.finished && <p>Yesterday’s job, “{jobFor(rep.finished).short}”, is finished too.</p>}{late.map((j) => <p key={j.day}>A late job got done: {jobFor(j.day).short.toLowerCase()}.</p>)}
-      {rep.attack && <p className="bad">{ATTACK[rep.attack]}</p>}
-      {(rep.bagEarned || rep.tokenEarned) && <p>{[rep.bagEarned && 'Four days of goal work earned a fertilizer bag', rep.tokenEarned && `${rep.bagEarned ? 'six' : 'Six'} full days in a row earned a rest day`].filter(Boolean).join(', and ')}.</p>}
+    <section className="result" aria-label={`Day ${g.season.day} result`}>
+      <h1>{rep.harvested ? 'Harvest day' : 'The end of this season'}</h1>
+      <p>{rep.harvested ? 'The crop is cut, threshed and stacked.' : `${ATTACK.flood} Your points, animals and kolams are safe.`}</p>
       {rep.entries.length > 0 && <ul>{rep.entries.map((e, i) => <li key={i}><span>{e.reason}</span><b>+{e.amount}</b></li>)}</ul>}
-      <div className="row"><button id="next-day" className="btn main big" onClick={next}>{rep.seasonOver ? 'See the season' : `Start day ${r.day + 1}`}</button><button className="round" onClick={photo} aria-label="Save photo"><Icon n="camera" /></button></div>
+      <div className="row"><button id="next-day" className="btn main big" onClick={next}>See the season</button><button className="round" onClick={photo} aria-label="Save photo"><Icon n="camera" /></button></div>
     </section>
   );
 }
 
 function Away({ g, close }: { g: GameState; close: () => void }) {
-  const a = useStore((s) => s.away); const c = (o: string) => a.filter((r) => r.result.outcome === o).length; const pts = a.reduce((n, r) => n + r.result.points, 0); const at = a.find((r) => r.attack);
-  return <Dialog title={a.length === 1 ? `Day ${a[0].result.day} closed at midnight` : `${a.length} days closed while you were away`} onClose={close}><p>{[c('full') && plural(c('full'), 'full day'), c('half') && plural(c('half'), 'half day'), c('rest') && plural(c('rest'), 'rest day'), c('missed') && plural(c('missed'), 'missed day')].filter(Boolean).join(', ')}. {pts > 0 && `You earned ${pts} points.`}</p>{at && <p>{ATTACK[a.filter((r) => r.attack).at(-1)!.attack!]}</p>}<footer className="row"><button className="btn main" onClick={close}>{g.season.status === 'growing' ? `Go to day ${g.season.day}` : 'See the season'}</button></footer></Dialog>;
+  const a = useStore((s) => s.away); if (!a.length) return null; const c = (o: string) => a.filter((r) => r.result.outcome === o).length; const pts = a.reduce((n, r) => n + r.result.points, 0), bags = a.filter((r) => r.bagEarned).length, rests = a.filter((r) => r.tokenEarned).length;
+  const days = [c('full') && `${plural(c('full'), 'day')} of work`, c('half') && plural(c('half'), 'half day'), c('rest') && plural(c('rest'), 'rest day'), c('missed') && plural(c('missed'), 'missed day')].filter(Boolean).join(', '); const one = a[0].result, job = a[0].jobsDone.find((j) => j.day === one.day), name = `“${jobFor(one.day).short}”`;
+  return (
+    <Dialog title={a.length === 1 ? 'Yesterday closed at midnight' : `${a.length} days closed while you were away`} onClose={close}>
+      <p>{a.length > 1 ? `${days}.` : one.outcome === 'rest' ? 'It was a rest day, and the farm stood still.' : job ? `${name} is ${job.credit === 1 ? 'done' : `${Math.round(job.credit * 100)}% done`}.` : `${name} didn’t get started. Today is a new day.`} {pts > 0 && `You earned ${pts} points.`}</p>
+      {(bags > 0 || rests > 0) && <p>{[bags && `Goal work earned ${plural(bags, 'fertilizer bag')}`, rests && `${bags ? 'six' : 'Six'} days of work in a row earned a rest day`].filter(Boolean).join(', and ')}.</p>}
+      {c('missed') > 0 && <p>You have {g.season.lives} of {E.RULES.lives} lives.</p>}
+      {a.some((r) => r.attack === 'pests') ? <p>{ATTACK.pests}</p> : a.some((r) => r.noBag) && <p>The crop went without fertilizer. A few patches will be lost once the rice is planted.</p>}
+      <footer className="row"><button className="btn main" onClick={close}>Go to day {g.season.day}</button></footer>
+    </Dialog>
+  );
 }
