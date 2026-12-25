@@ -12,12 +12,12 @@ import { buildFlowers, buildGrass, buildGround, buildLand, buildPond, buildScene
 import { BANYAN, BELL, FIELD, FLOOR, HORSES, HOUSE, KOLAM, KOLAM_R, LAND, NURSERY, POND, RX, RZ, SHED, TULASI, WELL, groundY, inField, walkable } from './map';
 import { Post, type Quality } from './post';
 import { DEFAULT_LOOK, Human, PAATTI, animCattle, animDog, animHen, makeCattle, makeDog, makeHen, makePeacock, makePlough, villager, type Beast, type Pose, type Tool } from './rigs';
-import { KEYS, Sky, SkyState, type KeyName } from './sky';
+import { KEYS, Sky, SkyState, skyAt, type KeyName } from './sky';
 
 export type Mode = 'intro' | 'home' | 'walk' | 'focus' | 'photo' | 'look' | 'scene';
 export interface WorldState {
   params: SceneParams; frac: number; seed: number; lamps: boolean[]; look: Look; owned: ShopId[]; blooms: number;
-  coloured: boolean; clockSky: boolean; reduce: boolean; quality: Quality;
+  coloured: boolean; reduce: boolean; quality: Quality;
   /** Today's farm job, for the work that follows a ticked task. */
   job?: CropDay;
 }
@@ -424,8 +424,9 @@ export class World {
   }
 
   private skyTarget() {
-    const s = this.st, o = this.skyTmp; let f = s?.frac ?? 0.2; let night = 0; if (s?.clockSky && this.mode !== 'scene') { const h = new Date().getHours() + new Date().getMinutes() / 60; f = h < 6 ? 0 : h < 12 ? (h - 6) / 12 : h < 15 ? 0.5 : h < 18.5 ? 0.5 + (h - 15) / 7 : 1; night = h < 5 || h > 19.5 ? 1 : h > 18.5 ? h - 18.5 : h < 6 ? 6 - h : 0; }
-    if (this.mode === 'intro') f = 0.94; if (this.mode === 'look') f = 0.42; if (f < 0.5) o.set(KEYS.dawn, KEYS.noon, f * 2); else o.set(KEYS.noon, KEYS.dusk, Math.pow(f * 2 - 1, 1.3)); const mix = (k: KeyName, t: number) => { if (t > 0.001) o.lerp(new SkyState().set(KEYS[k], KEYS[k], 0), t); };
+    const o = this.skyTmp, d = new Date(), now = skyAt(d.getHours() + d.getMinutes() / 60); let f = now.day, night = now.night;
+    // The title is always one evening. Scenes light themselves from an evening sky, and the character screen keeps enough light to tell colours apart.
+    if (this.mode === 'intro' || this.mode === 'scene') { f = 0.94; night = 0; } if (this.mode === 'look') night = Math.min(night, 0.4); if (f < 0.5) o.set(KEYS.dawn, KEYS.noon, f * 2); else o.set(KEYS.noon, KEYS.dusk, Math.pow(f * 2 - 1, 1.3)); const mix = (k: KeyName, t: number) => { if (t > 0.001) o.lerp(new SkyState().set(KEYS[k], KEYS[k], 0), t); };
     mix('night', Math.max(night, this.focusNight && this.mode === 'focus' ? 1 : 0)); mix('storm', Math.max(this.cur.flood * 0.8, this.mode === 'focus' && this.focusRain ? 0.62 : 0)); if (this.skyOver) mix(this.skyOver.key, this.skyOver.k); return o;
   }
 

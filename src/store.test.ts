@@ -22,6 +22,11 @@ describe('saves in the browser', () => {
     expect(JSON.parse(box.get(KEY)!).game.v).toBe(2);
     expect(box.get(`${KEY}.before-v2`)).toBe(old);
   });
+  it('settings from when the sky could follow the tasks still open', async () => {
+    box.set(KEY, JSON.stringify({ ...v1.half, settings: { ...v1.half.settings, sky: 'tasks', theme: 'light' } }));
+    const s = await open(); expect(s.getState().settings.theme).toBe('light'); expect(s.getState().settings).not.toHaveProperty('sky');
+    s.getState().setSettings({ volume: 0.3 }); expect(JSON.parse(box.get(KEY)!).settings).not.toHaveProperty('sky');
+  });
   it('an unreadable save is set aside, and an earlier one is not replaced', async () => {
     box.set(KEY, '{broken'); box.set(`${KEY}.unreadable`, 'earlier');
     const s = await open(); s.getState().begin(setup);

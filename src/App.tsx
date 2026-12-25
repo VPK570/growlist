@@ -46,7 +46,7 @@ export function App() {
   const lamps = g ? lampsOf(g) : []; const tally = g ? E.dayTally(g) : null;
   const ws: WorldState = {
     params: g ? (view === 'closing' ? field(g, Math.min(E.closedDays(g.season), 30) - 1) : field(g)) : view === 'setup' ? EMPTY : DEMO, frac: tally ? tally.kolam.frac : view === 'intro' ? 1 : 0, seed: g ? E.kolamSeed(g.season.n, E.listDay(g.season)) : 1048, lamps: g ? lamps.map((l) => l.done) : [true, true, true, true, true], look: s.draftLook ?? g?.look ?? DEFAULT_LOOK,
-    owned: g?.owned ?? [], blooms: g?.focus.length ?? 0, coloured: !!g && E.owns(g, 'colours'), clockSky: settings.sky === 'clock' && view !== 'intro', reduce, quality, job: g ? jobFor(g.season.day) : undefined,
+    owned: g?.owned ?? [], blooms: g?.focus.length ?? 0, coloured: !!g && E.owns(g, 'colours'), reduce, quality, job: g ? jobFor(g.season.day) : undefined,
   };
   const wsRef = useRef(ws); wsRef.current = ws;
 

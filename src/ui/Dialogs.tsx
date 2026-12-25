@@ -74,10 +74,9 @@ function SettingsBox({ g, close }: { g: GameState; close: () => void }) {
       <p className="hint">Each day closes by itself at midnight.</p>
       {paused ? <p className="hint">The season is paused until {longDate(g.season.pausedUntil!)}.</p> : g.season.pauseUsed ? <p className="hint">You’ve used this season’s pause.</p> : <div className="row"><label className="range">Pause the season for<select value={days} onChange={(e) => setDays(+e.target.value)}>{[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{plural(n, 'day')}</option>)}</select></label><button className="btn small" onClick={() => s.pause(days)}>Pause</button><small>Once a season, for illness or travel.</small></div>}
       <h3>The world</h3>
-      <Pick label="The sky follows" value={x.sky} set={(v) => set({ sky: v })} options={[['tasks', 'My progress today'], ['clock', 'The real time']]} />
       <Pick label="Graphics" value={x.quality} set={(v) => set({ quality: v })} options={[['auto', 'Automatic'], ['full', 'Full'], ['balanced', 'Balanced'], ['light', 'Light']]} />
       <Pick label="Motion" value={x.motion} set={(v) => set({ motion: v })} options={[['system', 'Same as my device'], ['full', 'Full'], ['reduced', 'Reduced']]} />
-      <Pick label="Planner colour" value={x.theme} set={(v) => set({ theme: v })} options={[['dark', 'Dark'], ['light', 'Light']]} />
+      <Pick label="Theme" value={x.theme} set={(v) => set({ theme: v })} options={[['dark', 'Dark'], ['light', 'Light']]} />
       <div className="row"><button className="btn" onClick={() => { close(); s.set({ draftLook: { ...g.look }, view: 'home', preview: null }); }}>Change my farmer</button><button className="btn" onClick={() => s.set({ dialog: 'help' })}>How it works</button></div>
       <h3>Your data</h3><p className="hint">Everything is saved in this browser only. Download a backup to move it or keep it safe.</p>
       <div className="row"><button className="btn" onClick={save}>Download backup</button><Restore label="Open a backup" load={(f) => { const ok = s.load(f); if (ok) s.toast('Backup opened.'); return ok; }} /></div>

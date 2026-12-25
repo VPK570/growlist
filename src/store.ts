@@ -11,9 +11,9 @@ import { sound } from './audio/audio';
 
 export interface Settings {
   sound: boolean; volume: number; music: number;
-  sky: 'tasks' | 'clock'; quality: 'auto' | Quality; motion: 'system' | 'full' | 'reduced'; theme: 'dark' | 'light';
+  quality: 'auto' | Quality; motion: 'system' | 'full' | 'reduced'; theme: 'dark' | 'light';
 }
-const DEFAULTS: Settings = { sound: false, volume: 0.8, music: 0.7, sky: 'tasks', quality: 'auto', motion: 'system', theme: 'dark' };
+const DEFAULTS: Settings = { sound: false, volume: 0.8, music: 0.7, quality: 'auto', motion: 'system', theme: 'dark' };
 
 export type View = 'intro' | 'setup' | 'home' | 'walk' | 'focus' | 'photo' | 'closing' | 'result' | 'over';
 export type Tab = 'today' | 'habits' | 'goals' | 'kolams';
@@ -38,7 +38,10 @@ const KEY = 'growlist.v1';
 /** The save as it was before the version 2 rules, kept in case anything went wrong with it. */
 const OLD = `${KEY}.before-v2`;
 const raw = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
-const first = openStored(raw, today()); const settings = { ...DEFAULTS, ...(first.settings as Partial<Settings>) };
+const first = openStored(raw, today());
+/** The sky always follows the clock now, so the old choice is dropped from saved settings. */
+const openSettings = ({ sky: _sky, ...saved }: Record<string, unknown>): Settings => ({ ...DEFAULTS, ...(saved as Partial<Settings>) });
+const settings = openSettings(first.settings);
 /** Puts a save aside before anything can write over it, without replacing one that is already there. */
 function keep(key: string) { try { if (!raw) return true; const there = localStorage.getItem(key); if (there !== raw) localStorage.setItem(there === null ? key : `${key}.${Date.now()}`, raw); return true; } catch { return false; } }
 /** False when the only copy of an unreadable or old save could not be set aside. Nothing is written until the person starts or opens a farm. */
@@ -105,7 +108,7 @@ if (first.migrated) persist(useStore.getState());
 if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
   if (e.key !== KEY || !e.newValue || e.newValue === saved) return; const d = openStored(e.newValue, today()); if (d.broken) return; saved = e.newValue; const { view, game } = useStore.getState(); const g = d.game;
   const v: View = !g ? 'intro' : g.season.status !== 'growing' ? (view === 'closing' || view === 'result' ? view : 'over') : !game || game.season.status !== 'growing' ? 'home' : view;
-  useStore.setState({ game: g, settings: { ...DEFAULTS, ...(d.settings as Partial<Settings>) }, view: v, ...(v !== view ? { dialog: null, preview: null, report: null, focus: null, draftLook: null } : {}) });
+  useStore.setState({ game: g, settings: openSettings(d.settings), view: v, ...(v !== view ? { dialog: null, preview: null, report: null, focus: null, draftLook: null } : {}) });
 });
 /** The field after `day` days, with today's job as far as it has got. */
 export const field = (g: GameState, day = E.closedDays(g.season)) => fieldAfter(g.season, day, E.liveShare(g));

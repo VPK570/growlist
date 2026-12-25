@@ -3,7 +3,7 @@ import { kolam, strandSpans } from '../engine/kolam';
 
 const I: Record<string, ReactNode> = {
   ear: <><path d="M12 22V9" /><path d="M12 9c0-3 1.4-5 1.4-6.8C10.5 3 10.6 6 12 9ZM12 13c-3.2 0-4.7-1.7-5-4.4 2.9 0 4.6 1.5 5 4.400ZM12 13c3.2 0 4.7-1.7 5-4.4-2.9 0-4.6 1.5-5 4.400ZM12 17.500c-3.2 0-4.7-1.7-5-4.4 2.9 0 4.6 1.5 5 4.400ZM12 17.500c3.2 0 4.7-1.7 5-4.4-2.9 0-4.6 1.5-5 4.400Z" fill="currentColor" stroke="none" /></>,
-  coin: <><circle cx="12" cy="12" r="8.5" fill="currentColor" stroke="none" /><path d="M12 7.500v9M9 10.200c1.8-1.3 4.2-1.3 6 0M9 13.800c1.8 1.3 4.2 1.3 6 0" stroke="var(--cut, #10271d)" strokeWidth="1.5" /></>,
+  coin: <><circle cx="12" cy="12" r="8.5" fill="currentColor" stroke="none" /><path d="M12 7.500v9M9 10.200c1.8-1.3 4.2-1.3 6 0M9 13.800c1.8 1.3 4.2 1.3 6 0" stroke="var(--cut)" strokeWidth="1.5" /></>,
   moon: <path d="M19.5 14.200A8 8 0 0 1 9.8 4.500a8 8 0 1 0 9.7 9.700Z" fill="currentColor" stroke="none" />,
   bag: <><path d="M7.5 8.500h9l2 9.300c.3 1.8-1 3.2-2.7 3.200H8.200c-1.7 0-3-1.4-2.7-3.200Z" fill="currentColor" stroke="none" /><path d="M8.5 8.5 7.2 4.200c1.6.9 3 .9 4.8 0 1.8.9 3.2.9 4.8 0l-1.3 4.3" /></>,
   lamp: <><path d="M3.5 14h17c-.6 3.6-3.9 5.5-8.5 5.500S4.1 17.6 3.5 14Z" fill="currentColor" stroke="none" /><path d="M12 12c-1.9-1.5-1.7-3.7 0-6.5 1.7 2.8 1.9 5 0 6.500Z" fill="currentColor" stroke="none" /></>,
