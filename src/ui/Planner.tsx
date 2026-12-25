@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { longDate } from '../engine/dates';
 import * as E from '../engine/engine';
-import { jobFor, SEASON_DAYS } from '../engine/plan';
+import { jobFor, RICE, SEASON_DAYS } from '../engine/plan';
 import { SHOP } from '../engine/shop';
 import type { GameState, ShopId } from '../engine/types';
-import { lampsOf, locked, useStore, type Tab } from '../store';
-
+import { field, lampsOf, locked, useStore, type Tab } from '../store';
+import { fieldText } from '../engine/params';
 import { Icon, KolamArt, plural } from './bits';
 
 export interface Hands { toggle: (kind: 'task' | 'habit', id: string) => void; close: () => void; buy: (id: ShopId) => void; click: () => void }
-const TABS: [Tab, string][] = [['today', 'Today'], ['habits', 'Habits'], ['goals', 'Goals']];
+const TABS: [Tab, string][] = [['today', 'Today'], ['habits', 'Habits'], ['goals', 'Goals'], ['farm', 'Farm']];
 
 export function Planner({ g, hands }: { g: GameState; hands: Hands }) {
   const tab = useStore((s) => s.tab), set = useStore((s) => s.set), open = useStore((s) => s.open);
@@ -19,7 +19,7 @@ export function Planner({ g, hands }: { g: GameState; hands: Hands }) {
         {TABS.map(([id, name]) => <button key={id} aria-current={tab === id && open ? 'page' : undefined} onClick={() => { hands.click(); set({ tab: id, open: true }); }}>{name}</button>)}
         <button className="fold" aria-expanded={open} aria-label={open ? 'Hide planner' : 'Show planner'} onClick={() => set({ open: !open })}><Icon n={open ? 'down' : 'up'} /></button>
       </nav>
-      {open && (tab === 'today' ? <Today g={g} hands={hands} /> : <div className="page" key={tab}>{tab === 'habits' ? <Habits g={g} hands={hands} /> : <Goals g={g} />}</div>)}
+      {open && (tab === 'today' ? <Today g={g} hands={hands} /> : <div className="page" key={tab}>{tab === 'habits' ? <Habits g={g} hands={hands} /> : tab === 'goals' ? <Goals g={g} /> : <Farm g={g} hands={hands} />}</div>)}
     </section>
   );
 }
@@ -145,5 +145,28 @@ function Goals({ g }: { g: GameState }) {
   );
 }
 const RULEBAG = (d: number) => E.RULES.bagEvery - (d % E.RULES.bagEvery);
+
+function Farm({ g, hands }: { g: GameState; hands: Hands }) {
+  const s = useStore(); const se = g.season; const next = [6, 10, 13, 21].find((d) => d >= se.day); const pts = E.balance(g);
+  return (
+    <>
+      <h1>{g.farmName}</h1><p className="lead">{fieldText(field(g), se.results.length)}</p>
+      <dl className="stats">
+        <div><dt>Points</dt><dd><Icon n="coin" />{pts}</dd></div>
+        <div><dt>Lives</dt><dd aria-label={`${se.lives} of 3`}>{[1, 2, 3].map((i) => <span key={i} className={i <= se.lives ? 'live' : 'lost'}><Icon n="ear" s={26} /></span>)}</dd></div>
+        <div><dt>Fertilizer</dt><dd><Icon n="bag" />{g.bags}</dd></div>
+        <div><dt>Rest days</dt><dd><Icon n="moon" />{se.tokens}</dd></div>
+      </dl>
+      <div className="streak"><span>{[1, 2, 3, 4, 5, 6].map((i) => <i key={i} className={i <= se.streak ? 'on' : ''}><Icon n="lamp" s={24} /></i>)}</span><p>{plural(se.streak, 'full day')} in a row. Six in a row earns 30 points and a rest day.</p></div>
+      {se.tokens > 0 && <label className="switch"><span>Rest today<small>Uses one rest day. The farm job still gets done.</small></span><input type="checkbox" role="switch" checked={!!se.restPlanned} onChange={(e) => s.planRest(e.target.checked)} /></label>}
+      {next && <p className="note"><Icon n="bag" />{next === se.day ? (g.bags ? 'The crop needs fertilizer today, and you have a bag.' : 'The crop needs fertilizer today. Without a bag, the job counts half.') : `The crop next needs fertilizer on day ${next}.`}</p>}
+      <Trouble g={g} buy={hands.buy} />
+      {(['care', 'farm', 'joy'] as const).map((k) => <section key={k} className="shop"><h2>{{ care: 'Supplies', farm: 'Grow the farm', joy: 'Company and colour' }[k]}</h2>{SHOP.filter((x) => x.group === k).map((x) => <div key={x.id} className={`item ${E.owns(g, x.id) ? 'owned' : ''}`}><div><h3>{x.name}</h3><p>{x.text}</p></div><BuyButton g={g} id={x.id} buy={hands.buy} /></div>)}</section>)}
+      <h2>The 30-day plan</h2>
+      <ol className="plan">{RICE.map((r) => { const j = se.jobs[r.day], closed = r.day <= se.results.length; return <li key={r.day} className={closed ? (j?.credit === 1 ? 'full' : j?.credit ? 'half' : 'none') : r.day === se.day ? 'now' : ''}><b>{r.day}</b><span>{r.job}</span><small>{closed ? (j?.credit === 1 ? 'done' : j?.credit ? 'half done' : r.type === 'milestone' ? 'waiting' : 'missed') : r.day === se.day ? 'today' : ''}</small></li>; })}</ol>
+      <details><summary>Where the points came from</summary><ul className="ledger">{[...g.ledger].reverse().slice(0, 60).map((e) => <li key={e.id}><span>{e.reason}<small>Season {e.season}, day {e.day}</small></span><b>{e.amount > 0 ? '+' : ''}{e.amount}</b></li>)}</ul></details>
+    </>
+  );
+}
 
 export { locked };
