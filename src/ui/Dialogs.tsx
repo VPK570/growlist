@@ -19,6 +19,7 @@ export function Dialogs({ g, startFocus }: { g: GameState; startFocus: (p: Place
     <>
       {d === 'checkin' && <Checkin g={g} close={close} />}
       {d === 'focus' && <FocusBox g={g} close={close} start={startFocus} />}
+      {d === 'help' && <Help close={close} />}
       {d === 'goaldone' && <Dialog title="Goal done" onClose={close}><p>You finished every step of “{g.goal.title}”. That’s 150 points, and a finished goal doubles what the harvest pays.</p><p>There’s still time this season. You can add stretch steps in the Goals tab, and they’ll keep counting as goal work.</p><footer className="row"><button className="btn main" onClick={close}>Keep growing</button><button className="btn" onClick={() => { close(); s.set({ tab: 'goals', open: true, view: 'home' }); }}>Add a stretch step</button></footer></Dialog>}
     </>
   );
@@ -43,6 +44,15 @@ function Checkin({ g, close }: { g: GameState; close: () => void }) {
       {w > 1 && <p>{full >= 5 ? `${full} full days last week. The field shows it.` : full ? `${plural(full, 'full day')} last week. That fed the field.` : 'Last week was a hard one. This one starts clean.'}</p>}
       {prev && <Switch on={prev.done} set={() => s.toggleWeekGoal(prev.week)}>Did you finish “{prev.title}”?</Switch>}
       <form onSubmit={(e) => { e.preventDefault(); if (!v.trim()) return; s.setWeekGoal(v); close(); s.toast('This week’s goal is set.'); }}><label className="field">What should be done by the end of this week?<input autoFocus value={v} onChange={(e) => setV(e.target.value)} maxLength={120} placeholder="Finish chapters 1 to 3" /></label><footer className="row"><button className="btn main" disabled={!v.trim()}>Set goal</button></footer></form>
+    </Dialog>
+  );
+}
+
+function Help({ close }: { close: () => void }) {
+  return (
+    <Dialog title="How it works" onClose={close}>
+      <ul className="help"><li><b>Finish everything</b> and the day’s farm job gets done. That’s 20 points.</li><li><b>Finish half or more</b> and the job is half done. Finish the next day fully to complete it. Two half days in a row count as one missed day.</li><li><b>Finish less than half</b> and the job is missed. From day 3 that costs a life. The first brings pests, the second a drought, the third a flood.</li><li><b>Six full days in a row</b> earn 30 points and a rest day. You can save two.</li><li><b>Work on your goal for four days</b> and you get a free fertilizer bag.</li><li><b>On day 30</b> the harvest pays up to 500 points, depending on the crop and your goal.</li></ul>
+      <h3>Keys</h3><dl className="keylist">{[['N', 'New task'], ['1 to 9', 'Tick a task or habit'], ['F', 'Focus'], ['W', 'Walk around'], ['P', 'Photo'], ['H', 'Hide or show the planner'], ['Esc', 'Go back, or skip a scene']].map(([k, t]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{t}</dd></div>)}</dl>
     </Dialog>
   );
 }
