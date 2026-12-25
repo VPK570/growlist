@@ -365,6 +365,28 @@ export function buildScenery(b: Batch, l: Batch) {
   }
 }
 
+/** Second island with a mango grove, shown once it is bought. */
+export function buildLand(b: Batch, l: Batch) {
+  islet(b, l, [LAND.x, 0.12, LAND.z], LAND.r, 77, 2, 0);
+  const R = rng(5);
+  for (const [x, z, s] of [[-3.4, -3.6, 1.25], [3.2, -3.2, 1.45], [4.6, 2.6, 1.15], [-1, -6, 1.05], [0.6, 4.8, 1.1]] as const) {
+    const X = LAND.x + x, Z = LAND.z + z, y = groundY(X, Z);
+    b.add(limb([[X, y - 0.2, Z], [X + 0.1, y + s, Z], [X - 0.05, y + 2 * s, Z + 0.1]], (t) => 0.3 * s - t * 0.12, 8, 7), '#7b5f47');
+    foliage(l, [X, y + 2.9 * s, Z], [1.75 * s, 1.35 * s, 1.7 * s], 900, 0.42, ['#2f6f36', '#438a38', '#5fa042'], { sway: 0.25 });
+    b.add(rough(ico(1, 2), 0.08, 2), '#2c5a2a', { at: [X, y + 2.9 * s, Z], s: [1.35 * s, s, 1.3 * s], sway: 0.2 });
+    for (let i = 0; i < 12; i++) { const a = R() * 6.28; b.add(sph(0.13, 8, 7), i % 3 ? '#ffb52e' : '#d9632e', { at: [X + Math.cos(a) * 1.5 * s, y + (2.1 + R() * 0.9) * s, Z + Math.sin(a) * 1.5 * s], s: [0.9, 1.25, 0.9], sway: 0.25 }); }
+  }
+  // rope bridge
+  const n = 26;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, x = 20.2 + t * 9.2, y = groundY(x, 2.4) - 0.05, z = 2.4;
+    b.add(rbox(0.32, 0.08, 1.7, 0.02), i % 2 ? '#a8723f' : '#96643a', { at: [x, y, z], rot: [0, (R() - 0.5) * 0.08, 0] });
+    if (i % 3 === 0) for (const s of [-1, 1]) { b.add(cyl(0.05, 0.06, 0.95, 6), '#6b4024', { at: [x, y + 0.42, z + s * 0.84] }); }
+    if (i) for (const s of [-1, 1]) for (const h of [0.85, 0.45]) { const x0 = 20.2 + ((i - 1) / n) * 9.2; b.add(limb([[x0, groundY(x0, 2.4) - 0.05 + h, z + s * 0.84], [x, y + h, z + s * 0.84]], () => 0.025, 1, 4), '#d8b45e'); }
+  }
+  for (let i = 0; i < 24; i++) { const a = R() * 6.28, q = 3 + R() * 5.4, X = LAND.x + Math.cos(a) * q, Z = LAND.z + Math.sin(a) * q; foliage(l, [X, groundY(X, Z) + 0.18, Z], [0.4, 0.3, 0.4], 46, 0.22, ['#5c9b3c', '#7fb84a'], { sway: 0.1, flower: ['#ffb01f', '#fff4e0', '#e0399a'][i % 3], flowerRate: 0.35 }); }
+}
+
 /** Dense grass. Each tuft is five bent blades; colour comes from the painted ground so it blends. */
 export function buildGrass(canvas: HTMLCanvasElement, count: number, land = false) {
   const px = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
