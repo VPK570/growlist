@@ -200,4 +200,44 @@ export class Human {
   get pos() { return this.root.position; }
 }
 
+export interface Beast { root: THREE.Group; b: Record<string, THREE.Bone>; t: number; phase: number }
+const beast = (r: RigBuilder): Beast => { const { mesh, b } = r.rig(); const root = new THREE.Group(); root.add(mesh); return { root, b, t: Math.random() * 9, phase: 0 }; };
+
+/** Kangayam cattle: grey-white, tall hump, lyre horns painted for the season. */
+export function makeCattle(kind: 'bullock' | 'cow' | 'calf', tint = 0): Beast {
+  const r = new RigBuilder();
+  const body = kind === 'bullock' ? ['#ece6da', '#ded6c8'][tint] : kind === 'cow' ? '#b9713f' : '#c98a55', dark = kind === 'bullock' ? '#9c948a' : '#8a4f2a', hoof = '#3a2c26';
+  r.bone_('body', [0, 1.1, 0]); r.bone_('head', [0, 1.55, 0.85], 'body'); r.bone_('tail', [0, 1.45, -0.98], 'body');
+  const legs: [string, number, number][] = [['fl', 0.28, 0.62], ['fr', -0.28, 0.62], ['bl', 0.28, -0.66], ['br', -0.28, -0.66]];
+  for (const [n, x, z] of legs) r.bone_(n, [x, 0.95, z], 'body');
+  const shade = (p: THREE.Vector3) => new THREE.Color(dark).lerp(new THREE.Color(body), THREE.MathUtils.smoothstep(p.y, 0.65, 1.15));
+  r.p('body', cap(0.47, 1.02, 12, 24), shade, { at: [0, 1.12, -0.02], rot: [Math.PI / 2, 0, 0], s: [0.94, 1, 1.06] }); r.p('body', sph(0.44, 20, 16), shade, { at: [0, 1.16, -0.62], s: [1.02, 1.02, 0.92] }); r.p('body', sph(0.47, 20, 16), shade, { at: [0, 1.16, 0.52], s: [0.98, 1.08, 0.86] });
+  if (kind !== 'calf') r.p('body', sph(kind === 'bullock' ? 0.27 : 0.17, 16, 12), kind === 'bullock' ? dark : body, { at: [0, 1.7, 0.44], s: [0.82, 1.05, 1.1] });
+  if (kind === 'cow') { r.p('body', sph(0.3, 14, 10), '#fff4e6', { at: [0.3, 1.2, -0.3], s: [0.75, 1, 1.4] }); r.p('body', sph(0.22, 12, 9), '#fff4e6', { at: [-0.36, 1.24, 0.3], s: [0.6, 1, 1.2] }); r.p('body', sph(0.2, 12, 9), '#f0b9a8', { at: [0, 0.68, -0.5] }); }
+  r.p('body', limb([[0, 1.32, 0.72], [0, 1.52, 1.0], [0, 1.72, 1.16]], (t) => 0.31 - t * 0.08, 8, 14), body); r.p('body', limb([[0, 1.1, 0.96], [0, 1.2, 1.12], [0, 1.44, 1.24]], () => 0.085, 6, 7), dark, { s: [0.5, 1, 1] });
+  r.p('head', sph(0.29, 20, 16), body, { at: [0, 1.84, 1.24], s: [0.96, 1.02, 1.05] }); r.p('head', cap(0.185, 0.2, 8, 16), body, { at: [0, 1.67, 1.5], rot: [1.12, 0, 0] }); r.p('head', sph(0.195, 16, 12), kind === 'bullock' ? '#7b706a' : '#e9bfae', { at: [0, 1.58, 1.64], s: [1.05, 0.82, 0.78] });
+  for (const s of [-1, 1]) {
+    r.p('head', sph(0.024, 6, 5), '#2a1f1c', { at: [s * 0.085, 1.62, 1.785] }); r.p('head', sph(0.084, 14, 10), '#1c1310', { at: [s * 0.225, 1.86, 1.42], s: [0.62, 1.12, 0.9] }); r.p('head', sph(0.026, 8, 6), '#fff', { at: [s * 0.27, 1.9, 1.46], glow: 0.7 });
+    r.p('head', sph(0.15, 12, 8), dark, { at: [s * 0.38, 1.88, 1.14], s: [1.25, 0.42, 0.62], rot: [0, 0, -s * 0.28] });
+    if (kind !== 'calf') { const h = kind === 'bullock' ? 1 : 0.55; const paint = (p: THREE.Vector3) => new THREE.Color(p.y > 2.08 + 0.56 * h ? '#d42a4a' : p.y > 2.08 + 0.34 * h ? '#ffc21a' : p.y > 2.08 + 0.2 * h ? '#2c8f9e' : '#5a4a40'); r.p('head', limb([[s * 0.13, 2.05, 1.18], [s * 0.36 * (0.6 + 0.4 * h), 2.1 + 0.22 * h, 1.14], [s * 0.4 * (0.6 + 0.4 * h), 2.1 + 0.52 * h, 1.04], [s * 0.26, 2.12 + 0.76 * h, 0.98]], (t) => 0.072 * (1 - t * 0.82), 14, 8), paint); }
+  }
+  r.p('body', torus(0.31, 0.035, 6.3, 8, 24), '#d42a4a', { at: [0, 1.42, 0.92], rot: [0.62, 0, 0] }); r.p('body', cyl(0.05, 0.08, 0.12, 10), '#e8b53c', { at: [0, 1.1, 1.14] }); for (let i = 0; i < 7; i++) r.p('body', sph(0.045, 7, 6), i % 2 ? '#ffc21a' : '#ff8a1f', { at: [Math.cos(i * 0.52) * 0.33, 1.42 - Math.sin(i * 0.52) * 0.24, 0.94 + Math.sin(i * 0.52) * 0.2] });
+  for (const [n, x, z] of legs) { r.p(n, cap(0.115, 0.36, 6, 12), shade, { at: [x, 0.76, z] }); r.p(n, cyl(0.075, 0.07, 0.5, 10), body, { at: [x, 0.33, z] }); r.p(n, cyl(0.085, 0.105, 0.14, 10), hoof, { at: [x, 0.07, z] }); }
+  r.p('tail', limb([[0, 1.45, -1.0], [0, 1.2, -1.15], [0, 0.72, -1.12]], () => 0.032, 8, 6), body); r.p('tail', sph(0.09, 8, 7), hoof, { at: [0, 0.64, -1.12], s: [0.8, 1.7, 0.8] });
+  const o = beast(r); if (kind === 'calf') o.root.scale.setScalar(0.56); return o;
+}
+export function animCattle(c: Beast, dt: number, walking: number, graze = 0) {
+  c.t += dt; c.phase += dt * 6.2 * walking; const w = Math.sin(c.phase) * 0.42 * walking;
+  c.b.fl.rotation.x = w; c.b.br.rotation.x = w; c.b.fr.rotation.x = -w; c.b.bl.rotation.x = -w;
+  c.b.body.position.y = 1.1 + Math.abs(Math.sin(c.phase)) * 0.03 * walking + Math.sin(c.t * 1.6) * 0.008;
+  c.b.head.rotation.x = Math.sin(c.t * 0.9) * 0.06 + graze * 0.5 + w * 0.12; c.b.head.rotation.y = Math.sin(c.t * 0.47) * 0.24 * (1 - walking); c.b.tail.rotation.z = Math.sin(c.t * 2.1) * 0.42 * Math.max(0.25, Math.sin(c.t * 0.6)); c.b.tail.rotation.x = -0.1;
+}
+/** Yoke and wooden plough drawn behind the pair. */
+export function makePlough() {
+  const b = new Batch();
+  b.add(cyl(0.065, 0.065, 2.5, 8), '#8a5a34', { at: [0, 1.72, 0.55], rot: [0, 0, Math.PI / 2] }); b.add(limb([[0, 1.68, 0.5], [0, 1.0, -1.1], [0, 0.32, -2.3]], () => 0.055, 10, 7), '#7b4d2c');
+  b.add(limb([[0, 0.05, -1.9], [0, 0.22, -2.35], [0, 0.85, -2.72], [0, 1.22, -2.95]], () => 0.07, 10, 7), '#8a5a34'); b.add(cyl(0.035, 0.035, 0.5, 7), '#8a5a34', { at: [0, 1.2, -2.94], rot: [0, 0, Math.PI / 2] }); b.add(new THREE.ConeGeometry(0.13, 0.52, 6), '#6d7278', { at: [0, 0.02, -1.72], rot: [1.9, 0, 0] });
+  return b;
+}
+
 export { box };
