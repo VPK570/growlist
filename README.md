@@ -10,10 +10,8 @@ A to-do list and habit tracker set on a floating rice farm in Tamil Nadu. Finish
 
 | | |
 |---|---|
-| ![A finished day, with the list on the left and the farm on the right](docs/today.jpg) | ![Walking along the field with the dog](docs/walk.jpg) |
-| A finished day | Walking around the farm |
-| ![A focus session by the lotus pond at night](docs/focus.jpg) | |
-| A focus session at night | |
+| ![A finished day, with the list on the left and the farm on the right](docs/today.jpg) | ![A focus session by the lotus pond at night](docs/focus.jpg) |
+| A finished day | A focus session at night |
 
 ## Run it
 
@@ -38,7 +36,7 @@ Then open the address it prints. To serve the built site instead, use `npm run b
 - **Habits** help draw the kolam and do not affect the farm.
 - **The harvest pays more** when the crop is healthy and your monthly goal is done.
 
-You can also design your farmer, walk around, run focus timers, take photos, and spend points on animals, lanterns and a second island. Press `?` in the app for the rules and keyboard shortcuts.
+You can also design your farmer, run focus timers, take photos, and spend points on animals, lanterns and a second island. Press `?` in the app for the rules and keyboard shortcuts.
 
 ## Your data
 
