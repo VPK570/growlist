@@ -1,19 +1,21 @@
 import { useState } from 'react';
 import { SEASON_DAYS, jobFor } from '../engine/plan';
 import { photoCaption, photoPlace } from '../engine/caption';
-import { balance, closedDays, resultOf, RULES } from '../engine/engine';
+import { today } from '../engine/dates';
+import { balance, closedDays, isPaused, resultOf, RULES } from '../engine/engine';
 import type { GameState } from '../engine/types';
 import { useStore } from '../store';
 import { sound } from '../audio/audio';
 import { Icon, plural } from './bits';
 
 export function Hud({ g, zoom }: { g: GameState; zoom: (d: number) => void }) {
-  const s = useStore(); const se = g.season; const farm = () => s.set({ tab: 'farm', open: true });
+  const s = useStore(); const se = g.season; const farm = () => s.set({ tab: 'farm', open: true }), paused = isPaused(se, today());
   return (
     <>
       <div className="stats-bar">
         <button onClick={farm} aria-label={`${balance(g)} points. Open the farm tab.`} title="Points"><Icon n="coin" />{balance(g)}</button>
         <button onClick={farm} aria-label={`${se.lives} of ${RULES.lives} lives`} title="Lives"><span className="live"><Icon n="ear" s={20} /></span>{se.lives}</button>
+        <button className={`pause-btn ${paused ? 'on' : ''}`} onClick={() => s.set({ dialog: 'pause' })} aria-label={paused ? 'The farm is paused. See more, or come back.' : 'Pause the farm'} title={paused ? 'Paused' : 'Pause the farm'}><Icon n={paused ? 'play' : 'pause'} s={20} />{paused && <span>Paused</span>}</button>
         <button onClick={farm} aria-label={plural(g.bags, 'fertilizer bag')} title="Fertilizer bags"><Icon n="bag" />{g.bags}</button>
         <button onClick={farm} aria-label={plural(se.tokens, 'saved rest day')} title="Saved rest days"><Icon n="moon" />{se.tokens}</button>
         <i />

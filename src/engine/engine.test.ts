@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, isoDate, today } from './dates';
-import { balance, buy, canBuy, carryChoices, carryOver, closeDay, closedDays, dayTally, goalProgress, gradeDay, harvestPoints, kolamSeed, listDay, liveShare, newGame, nextSeason, patchesLost, pause, refresh, resultOf, RULES, seasonYield, setStep, settle, toggleTask, uid } from './engine';
+import { balance, buy, canBuy, canPause, carryChoices, carryOver, closeDay, closedDays, dayTally, endPause, goalProgress, gradeDay, harvestPoints, kolamSeed, listDay, liveShare, isPaused, newGame, nextPause, nextSeason, patchesLost, pause, pauseCost, PAUSE_MAX, refresh, resultOf, RULES, seasonYield, setStep, settle, toggleTask, uid } from './engine';
 import { kolam, strandSpans } from './kolam';
 import { fieldAfter } from './params';
 import { FERTILIZER_DAYS, RICE } from './plan';
@@ -77,7 +77,7 @@ describe('closing', () => {
   });
   it('does not change the state it was given', () => {
     const g = plan(game(), 1, 3); const before = JSON.stringify(g);
-    closeDay(g, '2026-01-01'); settle(g, '2026-01-09'); pause(g, '2026-01-01', 3); carryOver(g, true); buy(g, 'fertilizer');
+    closeDay(g, '2026-01-01'); settle(g, '2026-01-09'); pause(g, '2026-01-01', 3, 'x'); carryOver(g, true); buy(g, 'fertilizer');
     expect(JSON.stringify(g)).toBe(before);
   });
   it('closes nothing until the date changes', () => {
@@ -136,12 +136,53 @@ describe('lives', () => {
     expect(miss(s).s.season).toMatchObject({ status: 'dead', day: 13 });
   });
   it('paused days cost nothing, and the same farm day comes back', () => {
-    let s = pause(plain(4), '2026-01-05', 3);
+    let s = pause(plain(4), '2026-01-05', 3, 'x');
     expect(settle(s, '2026-01-07').reports).toHaveLength(0);
     s = settle(s, '2026-01-08').state;
     expect(s.season).toMatchObject({ day: 5, date: '2026-01-08', lives: 7 });
     expect(settle(s, '2026-01-09').state.season).toMatchObject({ day: 6, lives: 6 });
   });
+});
+
+describe('pausing the farm', () => {
+  const day5 = () => plain(4); // The open list is 5 January
+  it('3 days are free, a 4th costs 100 points, a 5th makes it 200, and 5 is the most', () => {
+    expect([1, 2, 3, 4, 5].map(pauseCost)).toEqual([0, 0, 0, 100, 200]); expect(PAUSE_MAX).toBe(5);
+    const s = { ...day5() }; s.ledger = [{ id: 'x', amount: 250, reason: 'x', season: 1, day: 1, at: 0 }];
+    for (const [days, left] of [[3, 250], [4, 150], [5, 50]]) { const p = pause(s, '2026-01-05', days, ' Travel '); expect(balance(p)).toBe(left); expect(p.pause).toEqual({ from: '2026-01-05', until: addDays('2026-01-05', days), days, cost: pauseCost(days), reason: 'Travel' }); }
+    for (const days of [0, 6, 2.5, -1]) { expect(canPause(s, '2026-01-05', days).why).toBe('days'); expect(pause(s, '2026-01-05', days, 'x')).toBe(s); }
+  });
+  it('extra days need enough points, and free ones do not', () => {
+    const s = day5(); s.ledger = [{ id: 'x', amount: 99, reason: 'x', season: 1, day: 1, at: 0 }];
+    expect(canPause(s, '2026-01-05', 4)).toEqual({ ok: false, why: 'points' }); expect(pause(s, '2026-01-05', 4, 'x')).toBe(s); expect(canPause(s, '2026-01-05', 3).ok).toBe(true);
+    s.ledger[0].amount = 100; expect(balance(pause(s, '2026-01-05', 4, 'x'))).toBe(0); expect(canPause(s, '2026-01-05', 5).why).toBe('points');
+  });
+  it('keeps everything on the open day as it was', () => {
+    const s = plan(run(6, true), 1, 3, true), { date: _d, pausedUntil: _p, ...before } = s.season, p = pause(s, '2026-01-07', 5, 'x'), { date, pausedUntil, ...after } = p.season;
+    expect(after).toEqual(before); expect(p.tasks).toEqual(s.tasks); expect(date).toBe('2026-01-12'); expect(pausedUntil).toBe(date);
+    for (let i = 0; i < 5; i++) { const t = addDays('2026-01-07', i); expect(isPaused(p.season, t)).toBe(true); expect(settle(p, t).reports).toEqual([]); }
+    expect(isPaused(p.season, '2026-01-12')).toBe(false); expect(settle(p, '2026-01-12').state.season).toMatchObject({ day: 7, lives: 7 });
+  });
+  it('works once a month, counted from the day it began, in any season', () => {
+    const p = pause(day5(), '2026-01-05', 3, 'x'); expect(nextPause(p)).toBe('2026-02-05');
+    const later = (s: GameState, date: string) => { const c = structuredClone(s); c.season.date = date; return c; };
+    expect(canPause(p, '2026-01-06', 1).why).toBe('paused'); expect(canPause(later(p, '2026-02-04'), '2026-02-04', 1).why).toBe('used'); expect(canPause(later(p, '2026-02-05'), '2026-02-05', 1).ok).toBe(true);
+    const n = nextSeason(p, 'G', ['a', 'b', 'c'], '2026-01-20'); expect(canPause(n, '2026-01-20', 1).why).toBe('used');
+    expect(nextPause({ ...p, pause: { ...p.pause!, from: '2026-01-31' } })).toBe('2026-02-28'); expect(nextPause({ ...p, pause: { ...p.pause!, from: '2026-12-31' } })).toBe('2027-01-31');
+  });
+  it('can end early: the same day opens today, and points are not returned', () => {
+    const s = plan(day5(), 0, 2); s.ledger.push({ id: 'x', amount: 500, reason: 'x', season: 1, day: 1, at: 0 });
+    const p = pause(s, '2026-01-05', 5, 'x'), e = endPause(p, '2026-01-07');
+    expect(e.season).toMatchObject({ day: 5, date: '2026-01-07', lives: 7 }); expect(isPaused(e.season, '2026-01-07')).toBe(false); expect(balance(e)).toBe(balance(p)); expect(canPause(e, '2026-01-08', 1).why).toBe('used');
+    expect(settle(e, '2026-01-07').reports).toEqual([]); expect(endPause(e, '2026-01-07')).toBe(e);
+    expect(endPause(p, '2026-01-03').season.date).toBe('2026-01-05');
+  });
+  it('older farms: a used pause still counts for its month', () => {
+    const s = day5(); s.season.pauseUsed = true; s.season.pausedUntil = '2026-01-04';
+    expect(nextPause(s)).toBe('2026-01-28'); expect(canPause(s, '2026-01-05', 1).why).toBe('used'); expect(canPause(s, '2026-01-28', 1).ok).toBe(true);
+    delete s.season.pausedUntil; expect(canPause(s, '2026-01-05', 1).ok).toBe(true);
+  });
+  it('a finished season cannot be paused', () => { const s = day5(); s.season.status = 'harvested'; expect(canPause(s, '2026-01-05', 1).why).toBe('over'); });
 });
 
 describe('rest days', () => {

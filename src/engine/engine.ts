@@ -1,4 +1,4 @@
-import { addDays } from './dates';
+import { addDays, addMonth } from './dates';
 import { jobFor, LAST_WAIT_DAY, PLANT_DAY, SEASON_DAYS } from './plan';
 import { shopItem } from './shop';
 import type { DayResult, GameState, Goal, Habit, Look, Outcome, Season, ShopId, Task } from './types';
@@ -22,6 +22,8 @@ export const RULES = {
   /** Share of a missed milestone that gets done on the next day of work, and the most a waiting harvest can reach. */
   late: 0.5,
   minSteps: 3, maxSteps: 10,
+  /** Days of a pause that are free, and the price of a pause with 1 or 2 days more. */
+  pauseFree: 3, pauseExtra: [100, 200],
 };
 
 let seq = 0;
@@ -345,15 +347,51 @@ export function settle(prev: GameState, today: string, at = Date.now()): { state
   return { state, reports };
 }
 
-/** Holds everything still. The open list and farm day are the same ones when the pause ends. */
-export function pause(prev: GameState, today: string, days: number): GameState {
-  const s = structuredClone(prev), se = s.season;
-  se.date = addDays(se.date > today ? se.date : today, days);
-  se.pauseUsed = true;
-  se.pausedUntil = se.date;
+export const isPaused = (season: Season, today: string) => !!season.pausedUntil && season.pausedUntil > today;
+export const PAUSE_MAX = RULES.pauseFree + RULES.pauseExtra.length;
+export const pauseCost = (days: number) => (days > RULES.pauseFree ? RULES.pauseExtra[days - RULES.pauseFree - 1] : 0);
+/**
+ * The date from which the farm can be paused again: a month after the last pause
+ * began, in any season. Counting from the pause, not by calendar month, means two
+ * pauses can't be joined across the end of a month.
+ */
+export function nextPause(s: GameState): string | null {
+  if (s.pause) return addMonth(s.pause.from);
+  // Older farms only stored the end of a pause, which was 7 days long at most.
+  const { pauseUsed, pausedUntil } = s.season;
+  return pauseUsed && pausedUntil ? addMonth(addDays(pausedUntil, -7)) : null;
+}
+export function canPause(s: GameState, today: string, days: number): { ok: boolean; why?: 'over' | 'paused' | 'used' | 'days' | 'points' } {
+  if (s.season.status !== 'growing') return { ok: false, why: 'over' };
+  if (isPaused(s.season, today)) return { ok: false, why: 'paused' };
+  if ((nextPause(s) ?? '') > today) return { ok: false, why: 'used' };
+  if (!Number.isInteger(days) || days < 1 || days > PAUSE_MAX) return { ok: false, why: 'days' };
+  if (balance(s) < pauseCost(days)) return { ok: false, why: 'points' };
+  return { ok: true };
+}
+/**
+ * Holds everything still for a number of days, today included. The open list
+ * takes the date the pause ends, so nothing in between can close, and the same
+ * list and farm day are open when it does. Close finished days with `settle` first.
+ */
+export function pause(prev: GameState, today: string, days: number, reason: string, at = Date.now()): GameState {
+  if (!canPause(prev, today, days).ok) return prev;
+  const s = structuredClone(prev), se = s.season, cost = pauseCost(days);
+  const from = se.date > today ? se.date : today;
+  if (cost) earn(s, -cost, days - RULES.pauseFree === 1 ? 'Pause, 1 extra day' : `Pause, ${days - RULES.pauseFree} extra days`, at);
+  se.date = se.pausedUntil = addDays(from, days);
+  s.pause = { from: today, until: se.date, days, cost, reason: reason.trim().slice(0, 120) };
   return s;
 }
-export const isPaused = (season: Season, today: string) => !!season.pausedUntil && season.pausedUntil > today;
+/** Coming back early. The open list becomes today's. Points spent on extra days are not returned. */
+export function endPause(prev: GameState, today: string): GameState {
+  if (prev.season.status !== 'growing' || !isPaused(prev.season, today)) return prev;
+  const s = structuredClone(prev), se = s.season, last = se.results.at(-1)?.date;
+  // Never earlier than the day after the last closed one, in case the clock moved back.
+  se.date = se.pausedUntil = last && last >= today ? addDays(last, 1) : today;
+  if (s.pause) s.pause.until = se.date;
+  return s;
+}
 
 export const kolamSeed = (season: number, day: number) => season * 1000 + day * 37 + 11;
 

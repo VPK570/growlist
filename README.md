@@ -30,6 +30,7 @@ Then open the address it prints. To serve the built site instead, use `npm run b
 - **Each task does its share of that day's farm job**, from ploughing on day 1 to the harvest on day 30. It earns 10 points, or 15 if it is for your monthly goal.
 - **The day closes by itself at midnight.** Finish **75% or more** of your tasks and it is a day of work. From **50%** no life is lost, but the run of days starts again. **Under 50%** uses a life.
 - **You have 7 lives a season.** The 7th missed day brings a flood. Paused days and rest days never cost a life.
+- **You can pause the farm** once a month. Three days are free, one more costs 100 points and two cost 200. You come back to the same day.
 - **Six days of work in a row** earn a rest day. The farm stands still that day and the harvest comes one day later.
 - **Yesterday's unfinished tasks** can be added to today, to finish yesterday's farm job.
 - **The crop needs fertilizer** on days 6, 12, 18 and 24. Three days of work on your monthly goal earn a free bag. Without one, pests damage a few patches.

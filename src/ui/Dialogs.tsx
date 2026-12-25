@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react';
 import * as E from '../engine/engine';
-import { longDate, today } from '../engine/dates';
+import { today } from '../engine/dates';
 import { jobFor } from '../engine/plan';
 import type { CloseReport } from '../engine/engine';
 import type { GameState } from '../engine/types';
@@ -8,6 +8,7 @@ import { useStore } from '../store';
 import type { World } from '../world/World';
 import { Dialog, Icon, Pick, plural, Switch } from './bits';
 import { FocusBox } from './Focus';
+import { PauseBox } from './Pause';
 import { Looks, Restore } from './Setup';
 
 export function Dialogs({ g, world }: { g: GameState; world: RefObject<World | null> }) {
@@ -17,6 +18,7 @@ export function Dialogs({ g, world }: { g: GameState; world: RefObject<World | n
       {d === 'settings' && <SettingsBox g={g} close={close} />}
       {d === 'checkin' && <Checkin g={g} close={close} />}
       {d === 'focus' && <FocusBox g={g} close={() => s.set({ dialog: null, focusPlace: null, focusTask: null, focusDraft: null })} />}
+      {d === 'pause' && <PauseBox g={g} close={close} />}
       {d === 'help' && <Help close={close} />}
       {d === 'away' && <Away g={g} close={close} />}
       {d === 'goaldone' && <Dialog title="Goal done" onClose={close}><p>You finished every step of “{g.goal.title}”. That’s 150 points, and a finished goal doubles what the harvest pays.</p><p>There’s still time this season. You can add stretch steps in the Goals tab, and they’ll keep counting as goal work.</p><footer className="row"><button className="btn main" onClick={close}>Keep growing</button><button className="btn" onClick={() => { close(); s.set({ tab: 'goals', open: true, view: 'home' }); }}>Add a stretch step</button></footer></Dialog>}
@@ -39,15 +41,15 @@ function Checkin({ g, close }: { g: GameState; close: () => void }) {
 function Help({ close }: { close: () => void }) {
   return (
     <Dialog title="How it works" onClose={close}>
-      <ul className="help"><li><b>Each task</b> does its share of the day’s farm job and earns 10 points, or 15 if it’s for your monthly goal. The first 7 tasks a day earn points.</li><li><b>The day closes by itself at midnight.</b> Finish 75% of your tasks for a day of work. From 50% no life is lost, but the count of days in a row starts again.</li><li><b>Under 50%</b> uses one of your 7 lives. When all 7 are gone, a flood takes the crop.</li><li><b>Six days of work in a row</b> earn 30 points and a rest day. You can save two. On a rest day the farm stands still, and a saved one is used before a life is.</li><li><b>Yesterday’s unfinished tasks</b> can be added to today to finish yesterday’s farm job.</li><li><b>The crop needs fertilizer</b> on days 6, 12, 18 and 24. Three days of work on your goal earn a free bag. Without a bag, pests get into a few patches.</li><li><b>Habits</b> draw the day’s kolam. The farm doesn’t depend on them.</li><li><b>On day 30</b> the harvest pays up to 500 points, depending on the crop and your goal.</li></ul>
+      <ul className="help"><li><b>Each task</b> does its share of the day’s farm job and earns 10 points, or 15 if it’s for your monthly goal. The first 7 tasks a day earn points.</li><li><b>The day closes by itself at midnight.</b> Finish 75% of your tasks for a day of work. From 50% no life is lost, but the count of days in a row starts again.</li><li><b>Under 50%</b> uses one of your 7 lives. When all 7 are gone, a flood takes the crop.</li><li><b>Six days of work in a row</b> earn 30 points and a rest day. You can save two. On a rest day the farm stands still, and a saved one is used before a life is.</li><li><b>Yesterday’s unfinished tasks</b> can be added to today to finish yesterday’s farm job.</li><li><b>The crop needs fertilizer</b> on days 6, 12, 18 and 24. Three days of work on your goal earn a free bag. Without a bag, pests get into a few patches.</li><li><b>If you can’t work for a while,</b> pause the farm with the button beside your lives. Once a month, 3 days are free, and 1 or 2 more cost points. You come back to the same day.</li><li><b>Habits</b> draw the day’s kolam. The farm doesn’t depend on them.</li><li><b>On day 30</b> the harvest pays up to 500 points, depending on the crop and your goal.</li></ul>
       <h3>Keys</h3><dl className="keylist">{[['N', 'New task'], ['1 to 9', 'Tick a task or habit'], ['F', 'Focus'], ['P', 'Photo'], ['H', 'Hide or show the planner'], ['Esc', 'Go back, or skip a scene']].map(([k, t]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{t}</dd></div>)}</dl>
     </Dialog>
   );
 }
 
 function SettingsBox({ g, close }: { g: GameState; close: () => void }) {
-  const s = useStore(), x = s.settings, set = s.setSettings; const [sure, setSure] = useState(false); const paused = E.isPaused(g.season, today()); const [days, setDays] = useState(3);
-  const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'growlist', game: g }, null, 1)], { type: 'application/json' })); a.download = `growlist-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  const s = useStore(), x = s.settings, set = s.setSettings; const [sure, setSure] = useState(false);
+  const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'growlist', game: g.pause ? { ...g, pause: { ...g.pause, reason: '' } } : g }, null, 1)], { type: 'application/json' })); a.download = `growlist-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   return (
     <Dialog title="Settings" onClose={close} className="wide">
       <h3>Sound</h3>
@@ -55,8 +57,7 @@ function SettingsBox({ g, close }: { g: GameState; close: () => void }) {
       <label className="range">Volume<input type="range" min={0} max={1} step={0.05} value={x.volume} onChange={(e) => set({ volume: +e.target.value })} /></label>
       <label className="range">Veena music<input type="range" min={0} max={1} step={0.05} value={x.music} onChange={(e) => set({ music: +e.target.value })} /></label>
       <h3>Your day</h3>
-      <p className="hint">Each day closes by itself at midnight.</p>
-      {paused ? <p className="hint">The season is paused until {longDate(g.season.pausedUntil!)}.</p> : g.season.pauseUsed ? <p className="hint">You’ve used this season’s pause.</p> : <div className="row"><label className="range">Pause the season for<select value={days} onChange={(e) => setDays(+e.target.value)}>{[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{plural(n, 'day')}</option>)}</select></label><button className="btn small" onClick={() => s.pause(days)}>Pause</button><small>Once a season, for illness or travel.</small></div>}
+      <p className="hint">Each day closes by itself at midnight. To pause the farm, use the button beside your lives.</p>
       <h3>The world</h3>
       <Pick label="The sky follows" value={x.sky} set={(v) => set({ sky: v })} options={[['tasks', 'My progress today'], ['clock', 'The real time']]} />
       <Pick label="Graphics" value={x.quality} set={(v) => set({ quality: v })} options={[['auto', 'Automatic'], ['full', 'Full'], ['balanced', 'Balanced'], ['light', 'Light']]} />

@@ -63,7 +63,7 @@ describe('midnight', () => {
     s.getState().toasts.at(-1)!.undo!(); expect(s.getState().game!.ledger).toHaveLength(2);
   });
   it('a paused season costs nothing', async () => {
-    const s = await open(); s.getState().begin(setup); s.getState().pause(3);
+    const s = await open(); s.getState().begin(setup); s.getState().pause(3, 'x');
     vi.setSystemTime(new Date(2026, 11, 22, 12)); s.getState().settleAway();
     expect(s.getState().game!.season).toMatchObject({ day: 1, lives: 7, date: '2026-12-23' });
   });
@@ -95,4 +95,18 @@ describe('focus sessions', () => {
     expect(s.getState()).toMatchObject({ view: 'home', focus: null }); expect(s.getState().game!.focus).toMatchObject([{ minutes: 60 }]); expect(s.getState().toasts[0].text).toContain('1 hour'); expect(box.has(RUN)).toBe(false);
   });
   it('a broken session never stops the farm from opening', async () => { await begin(); box.set(RUN, '{"id":1'); expect((await reload()).getState()).toMatchObject({ view: 'home', focus: null }); });
+});
+
+describe('pause', () => {
+  it('nothing can be ticked while it lasts, and coming back early opens the same day', async () => {
+    const s = await open(); s.getState().begin(setup); s.getState().addTask('one'); const id = s.getState().game!.tasks[0].id;
+    expect(s.getState().pause(4, 'Travel')).toBe(true); expect(s.getState().toggle(id)).toBeNull(); expect(s.getState().game!.tasks[0].done).toBe(false);
+    vi.setSystemTime(new Date(2026, 11, 22, 9)); s.getState().settleAway(); s.getState().endPause();
+    expect(s.getState().game!.season).toMatchObject({ day: 1, lives: 7, date: '2026-12-22' }); expect(s.getState().toggle(id)).toEqual({ done: true });
+    expect(s.getState().pause(1, 'Travel')).toBe(false);
+  });
+  it('closes a day that just ended before it starts', async () => {
+    const s = await open(); s.getState().begin(setup); vi.setSystemTime(new Date(2026, 11, 21, 0, 0, 10));
+    expect(s.getState().pause(3, 'x')).toBe(true); expect(s.getState().game!.season).toMatchObject({ day: 2, date: '2026-12-24' });
+  });
 });

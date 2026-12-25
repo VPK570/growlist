@@ -118,6 +118,7 @@ export interface Season {
   leftover?: Leftover;
   restPlanned?: boolean;
   harvest?: { yield: number; goal: number; points: number; sacks: number };
+  /** Only in farms that paused under the old rule of one pause a season. */
   pauseUsed?: boolean;
   pausedUntil?: string;
 }
@@ -155,6 +156,9 @@ export interface FocusSession { id: string; minutes: number; label: string; plac
 /** `day` is the list day, so every calendar day has its own pattern. */
 export interface KolamEntry { season: number; day: number; seed: number; date: string; coloured: boolean }
 
+/** The last pause. `until` is the date the farm starts again. The reason stays in this browser. */
+export interface PauseRecord { from: string; until: string; days: number; cost: number; reason: string }
+
 export interface GameState {
   v: 2;
   farmName: string;
@@ -170,5 +174,6 @@ export interface GameState {
   kolams: KolamEntry[];
   focus: FocusSession[];
   badges: string[];
+  pause?: PauseRecord;
   past: { n: number; status: SeasonStatus; goal: string; yield: number; points: number; endDate: string }[];
 }

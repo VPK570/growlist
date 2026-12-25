@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { today } from './engine/dates';
+import { longDate, today } from './engine/dates';
 import * as E from './engine/engine';
 import { openBackup, openStored } from './engine/save';
 import type { CloseReport } from './engine/engine';
@@ -17,7 +17,7 @@ const DEFAULTS: Settings = { sound: false, volume: 0.8, music: 0.7, sky: 'tasks'
 
 export type View = 'intro' | 'setup' | 'home' | 'place' | 'focus' | 'photo' | 'closing' | 'result' | 'over';
 export type Tab = 'today' | 'habits' | 'goals' | 'farm' | 'kolams';
-export type Dialog = null | 'settings' | 'checkin' | 'focus' | 'help' | 'away' | 'goaldone';
+export type Dialog = null | 'settings' | 'checkin' | 'focus' | 'help' | 'away' | 'goaldone' | 'pause';
 /** What the person has chosen so far, on the way to a focus session. */
 export interface FocusDraft { label: string; taskId?: string; minutes: number; place?: PlaceId }
 export interface Toast { id: string; text: string; undo?: () => void }
@@ -31,7 +31,7 @@ interface State {
   addHabit: (title: string, goal: boolean) => void; toggleHabit: (id: string) => { done: boolean } | null; editHabit: (id: string, p: { title?: string; goal?: boolean }) => void; removeHabit: (id: string) => void;
   toggleStep: (id: string) => void; addStep: (title: string) => void; editGoal: (title: string) => void; removeStep: (id: string) => void; stepToday: (id: string) => void;
   setWeekGoal: (title: string) => void; toggleWeekGoal: (week: number) => void; planRest: (on: boolean) => void; buy: (id: ShopId) => boolean;
-  settleAway: () => void; pause: (days: number) => void; carry: (yes: boolean) => void; next: (goal: string, steps: string[]) => void; startFocus: (d: FocusDraft & { place: PlaceId }) => void; setRun: (r: FocusRun) => void; finishFocus: () => void; leaveFocus: () => void;
+  settleAway: () => void; pause: (days: number, reason: string) => boolean; endPause: () => void; carry: (yes: boolean) => void; next: (goal: string, steps: string[]) => void; startFocus: (d: FocusDraft & { place: PlaceId }) => void; setRun: (r: FocusRun) => void; finishFocus: () => void; leaveFocus: () => void;
   toast: (text: string, undo?: () => void) => void; say: (text: string) => void;
 }
 
@@ -50,6 +50,8 @@ let safe = first.broken ? keep(`${KEY}.unreadable`) : first.migrated ? keep(OLD)
 
 export const useStore = create<State>()((set, get) => {
   const game = (f: (g: GameState) => GameState | void) => { const g = get().game; if (!g) return; const c = structuredClone(g); set({ game: E.refresh(f(c) ?? c) }); };
+  /** True while the farm is paused. Nothing can be ticked then, or the farm would not really be standing still. */
+  const still = () => { const g = get().game; if (!g || !E.isPaused(g.season, today())) return false; get().toast(`The farm is paused until ${longDate(g.season.pausedUntil!)}. End the pause to tick things off.`); return true; };
   /** Writes down a session once, however many tabs are showing it. */
   const log = (r: FocusRun, minutes: number) => { if (minutes >= 1 && !get().game?.focus.some((x) => x.id === r.id)) game((g) => { g.focus.push({ id: r.id, minutes, label: r.label, place: r.place, at: Math.min(Date.now(), r.done ? r.endsAt : Date.now()) }); }); };
   return {
@@ -63,7 +65,7 @@ export const useStore = create<State>()((set, get) => {
     addTask: (title, o = {}) => game((g) => {
       g.tasks.push({ id: E.uid(), title: title.trim(), day: E.listDay(g.season), done: false, goal: !!o.goal || !!o.stepId, stepId: o.stepId });
     }),
-    toggle: (id) => { const g = get().game; if (!g) return null; const r = E.toggleTask(g, id); set({ game: r.state, ...(r.completed ? { dialog: 'goaldone' as Dialog } : {}) }); return { done: r.done }; },
+    toggle: (id) => { const g = get().game; if (!g || still()) return null; const r = E.toggleTask(g, id); set({ game: r.state, ...(r.completed ? { dialog: 'goaldone' as Dialog } : {}) }); return { done: r.done }; },
     editTask: (id, title) => game((g) => { const t = g.tasks.find((x) => x.id === id); if (t && title.trim()) t.title = title.trim(); }),
     removeTask: (id) => {
       const g = get().game; const t = g?.tasks.find((x) => x.id === id); if (!g || !t) return;
@@ -71,10 +73,10 @@ export const useStore = create<State>()((set, get) => {
       get().toast('Task deleted.', () => game((c) => { if (!c.tasks.some((x) => x.id === id)) c.tasks.push(t); }));
     },
     addHabit: (title, goal) => game((g) => { g.habits.push({ id: E.uid(), title: title.trim(), goal, done: {}, createdKey: E.dayKey(g.season.n, E.listDay(g.season)) }); }),
-    toggleHabit: (id) => { let done = false; game((g) => { const h = g.habits.find((x) => x.id === id); if (!h) return; const k = E.dayKey(g.season.n, E.listDay(g.season)); if (h.done[k]) delete h.done[k]; else { h.done[k] = true; done = true; } }); return { done }; },
+    toggleHabit: (id) => { if (still()) return null; let done = false; game((g) => { const h = g.habits.find((x) => x.id === id); if (!h) return; const k = E.dayKey(g.season.n, E.listDay(g.season)); if (h.done[k]) delete h.done[k]; else { h.done[k] = true; done = true; } }); return { done }; },
     editHabit: (id, p) => game((g) => { const h = g.habits.find((x) => x.id === id); if (h) Object.assign(h, p.title !== undefined ? { ...p, title: p.title.trim() || h.title } : p); }),
     removeHabit: (id) => { const g = get().game; const i = g?.habits.findIndex((x) => x.id === id) ?? -1; if (!g || i < 0) return; const h = g.habits[i]; game((c) => { c.habits.splice(i, 1); }); get().toast('Habit deleted.', () => game((c) => { c.habits.splice(i, 0, h); })); },
-    toggleStep: (id) => { const g = get().game; const s = g?.goal.steps.find((x) => x.id === id); if (!g || !s) return; const r = E.setStep(g, id, !s.done); set({ game: r.state, ...(r.completed ? { dialog: 'goaldone' as Dialog } : {}) }); },
+    toggleStep: (id) => { if (still()) return; const g = get().game; const s = g?.goal.steps.find((x) => x.id === id); if (!g || !s) return; const r = E.setStep(g, id, !s.done); set({ game: r.state, ...(r.completed ? { dialog: 'goaldone' as Dialog } : {}) }); },
     addStep: (title) => game((g) => { if (g.goal.steps.filter((x) => !x.stretch).length >= E.RULES.maxSteps && !g.goal.completedDay) { get().toast('A goal can have up to 10 steps.'); return; } g.goal.steps.push({ id: E.uid(), title: title.trim(), done: false, ...(g.goal.completedDay ? { stretch: true } : {}) }); }),
     editGoal: (title) => game((g) => { if (title.trim()) g.goal.title = title.trim(); }),
     removeStep: (id) => { const g = get().game; if (!g) return; const s = g.goal.steps.find((x) => x.id === id); if (!s) return; if (!s.stretch && g.goal.steps.filter((x) => !x.stretch).length <= E.RULES.minSteps) { get().toast('A goal needs at least 3 steps. Add another before deleting this one.'); return; } game((c) => { c.goal.steps = c.goal.steps.filter((x) => x.id !== id); c.tasks = c.tasks.filter((t) => t.stepId !== id || t.day !== E.listDay(c.season)); }); },
@@ -93,7 +95,11 @@ export const useStore = create<State>()((set, get) => {
       // The end of a season gets its scene. Other days get a short summary.
       set({ game: state, away: reports, preview: null, ...(last.seasonOver ? { report: last, view: 'closing' as View, dialog: null, draftLook: null } : { dialog: 'away' as Dialog, view: 'home' as View }) });
     },
-    pause: (days) => game((g) => E.pause(g, today(), days)),
+    pause: (days, reason) => {
+      const now = today(); if (get().game!.season.date < now) get().settleAway();
+      const g = get().game; if (!g) return false; const n = E.pause(E.settle(g, now).state, now, days, reason); if (!E.isPaused(n.season, now)) return false; set({ game: n }); return true;
+    },
+    endPause: () => { const g = get().game; if (g) set({ game: E.endPause(g, today()) }); },
     carry: (yes) => game((g) => E.carryOver(g, yes)),
     next: (goal, steps) => { const g = get().game; if (!g) return; set({ game: E.nextSeason(g, goal, steps, today()), view: 'home', tab: 'today', report: null, dialog: null, preview: null }); },
     startFocus: (d) => {
