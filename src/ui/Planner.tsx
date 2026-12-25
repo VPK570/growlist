@@ -9,7 +9,7 @@ import { lampsOf, locked, useStore, type Tab } from '../store';
 import { Icon, KolamArt, plural } from './bits';
 
 export interface Hands { toggle: (kind: 'task' | 'habit', id: string) => void; close: () => void; buy: (id: ShopId) => void; click: () => void }
-const TABS: [Tab, string][] = [['today', 'Today'], ['habits', 'Habits']];
+const TABS: [Tab, string][] = [['today', 'Today'], ['habits', 'Habits'], ['goals', 'Goals']];
 
 export function Planner({ g, hands }: { g: GameState; hands: Hands }) {
   const tab = useStore((s) => s.tab), set = useStore((s) => s.set), open = useStore((s) => s.open);
@@ -19,7 +19,7 @@ export function Planner({ g, hands }: { g: GameState; hands: Hands }) {
         {TABS.map(([id, name]) => <button key={id} aria-current={tab === id && open ? 'page' : undefined} onClick={() => { hands.click(); set({ tab: id, open: true }); }}>{name}</button>)}
         <button className="fold" aria-expanded={open} aria-label={open ? 'Hide planner' : 'Show planner'} onClick={() => set({ open: !open })}><Icon n={open ? 'down' : 'up'} /></button>
       </nav>
-      {open && (tab === 'today' ? <Today g={g} hands={hands} /> : <div className="page" key={tab}><Habits g={g} hands={hands} /></div>)}
+      {open && (tab === 'today' ? <Today g={g} hands={hands} /> : <div className="page" key={tab}>{tab === 'habits' ? <Habits g={g} hands={hands} /> : <Goals g={g} />}</div>)}
     </section>
   );
 }
@@ -121,5 +121,29 @@ function Habits({ g, hands }: { g: GameState; hands: Hands }) {
     </>
   );
 }
+
+function Goals({ g }: { g: GameState }) {
+  const s = useStore(); const se = g.season, p = E.goalProgress(g.goal), w = E.weekOf(se.day), week = g.weekGoals.find((x) => x.week === w); const [edit, setEdit] = useState(false); const toBag = RULEBAG(se.goalDays);
+  return (
+    <>
+      <p className="lead">This month</p>
+      {edit ? <input className="edit big" autoFocus defaultValue={g.goal.title} aria-label="Edit monthly goal" onBlur={(e) => { s.editGoal(e.target.value); setEdit(false); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /> : <h1 className="goal-title">{g.goal.title}<button className="ghost" onClick={() => setEdit(true)} aria-label="Edit monthly goal"><Icon n="pen" s={18} /></button></h1>}
+      <div className="bar" role="progressbar" aria-label="Monthly goal" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p * 100)}><i style={{ width: `${p * 100}%` }} /><span>{g.goal.completedDay ? `Done on day ${g.goal.completedDay}` : `${Math.round(p * 100)}% done`}</span></div>
+      <ul className="strips">
+        {g.goal.steps.map((x) => { const today = g.tasks.some((t) => t.stepId === x.id && t.day === se.day); return (
+          <li key={x.id} className={`strip ${x.done ? 'done' : ''}`}>
+            <button className="hole" role="checkbox" aria-checked={x.done} aria-label={x.title} onClick={() => s.toggleStep(x.id)}>{x.done && <Icon n="tick" s={18} />}</button>
+            <button className="title" tabIndex={-1} onClick={() => s.toggleStep(x.id)}><span>{x.title}</span>{(x.stretch || x.done || today) && <small>{x.done && x.doneDay ? `done on day ${x.doneDay}` : today ? 'on today’s list' : 'stretch step'}</small>}</button>
+            <span className="tools">{!x.done && !today && <button className="tag" onClick={() => s.stepToday(x.id)}>Do today</button>}<button onClick={() => s.removeStep(x.id)} aria-label={`Delete ${x.title}`}><Icon n="trash" s={18} /></button></span>
+          </li>); })}
+        <AddStrip placeholder={g.goal.completedDay ? 'Add a stretch step' : 'Add a step'} onAdd={(t) => s.addStep(t)} />
+      </ul>
+      <p className="note"><Icon n="bag" /> {toBag === 4 ? 'Work on your goal for 4 days and you get a free fertilizer bag.' : `${plural(toBag, 'more day')} of goal work until the next free fertilizer bag.`}</p>
+      <h2>This week</h2>
+      {week ? <button className={`week ${week.done ? 'done' : ''}`} onClick={() => s.toggleWeekGoal(w)} aria-pressed={week.done}><span className="hole">{week.done && <Icon n="tick" s={16} />}</span><span>{week.title}</span></button> : <button className="btn" onClick={() => s.set({ dialog: 'checkin' })}>Set this week’s goal</button>}
+    </>
+  );
+}
+const RULEBAG = (d: number) => E.RULES.bagEvery - (d % E.RULES.bagEvery);
 
 export { locked };
