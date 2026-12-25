@@ -12,6 +12,7 @@ import { Planner, type Hands } from './ui/Planner';
 import { FocusHud, Hud, PhotoHud, WalkHud } from './ui/Hud';
 import { DEFAULT_LOOK, Intro, Over, Setup } from './ui/Setup';
 import { Dialogs, Result } from './ui/Dialogs';
+import { FarmWindow } from './ui/FarmWindow';
 import { KolamArt } from './ui/bits';
 
 /** The farm behind the title: one evening before harvest. */
@@ -116,7 +117,7 @@ export function App() {
   const pickRef = useRef<(id: string, i?: number) => void>(() => {});
   pickRef.current = (id, i) => {
     const st = useStore.getState(); if (id === 'lamp') { const l = lampsRef.current[i!]; if (l) toggle(l.kind, l.id); return; }
-    if (id.startsWith('focus:')) return st.set({ dialog: 'focus', focusPlace: id.slice(6) as PlaceId }); if (id === 'paatti') return st.set({ dialog: 'checkin' }); if (id === 'house') return st.set({ view: 'home', tab: 'farm', open: true });
+    if (id.startsWith('focus:')) return st.set({ dialog: 'focus', focusPlace: id.slice(6) as PlaceId }); if (id === 'paatti') return st.set({ dialog: 'checkin' }); if (id === 'house') return st.set({ view: 'home', dialog: 'farm' });
     if (id === 'banyan' || id === 'pond') return st.set({ dialog: 'focus', focusPlace: id }); if (id === 'field' && g) return st.say(fieldText(field(g), E.closedDays(g.season))); if (id === 'well' && g) return st.say(g.season.jobs[3]?.credit ? 'The well feeds the channel to your field.' : 'The well gets dug on day 3.'); if (LINES[id]) st.say(LINES[id]);
   };
   useEffect(() => { if (!s.said) return; const t = setTimeout(() => s.set({ said: '' }), 5200); return () => clearTimeout(t); }, [s.said]);
@@ -153,6 +154,7 @@ export function App() {
       {view === 'result' && g && s.report && <Result g={g} rep={s.report} next={seeSeason} photo={photo} />}
       {view === 'over' && g && <Over g={g} next={(goal, steps) => { s.next(goal, steps); setTimeout(() => void world.current?.nextMorning(wsRef.current), 0); }} photo={photo} />}
       {g && <Dialogs g={g} startFocus={startFocus} world={world} />}
+      {g && s.dialog === 'farm' && <FarmWindow g={g} hands={hands} close={() => s.set({ dialog: null })} />}
 
       <div className="said" aria-live="polite">{s.said && <p>{s.said}</p>}</div>
       <div className="toasts" role="status">{s.toasts.map((t) => <div key={t.id} className="toast">{t.text}{t.undo && <button onClick={() => { t.undo!(); s.set({ toasts: s.toasts.filter((x) => x.id !== t.id) }); }}>Undo</button>}</div>)}</div>

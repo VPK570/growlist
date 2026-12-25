@@ -16,8 +16,8 @@ export interface Settings {
 const DEFAULTS: Settings = { sound: false, volume: 0.8, music: 0.7, sky: 'tasks', quality: 'auto', motion: 'system', theme: 'dark' };
 
 export type View = 'intro' | 'setup' | 'home' | 'walk' | 'focus' | 'photo' | 'closing' | 'result' | 'over';
-export type Tab = 'today' | 'habits' | 'goals' | 'farm' | 'kolams';
-export type Dialog = null | 'settings' | 'checkin' | 'focus' | 'help' | 'away' | 'goaldone';
+export type Tab = 'today' | 'habits' | 'goals' | 'kolams';
+export type Dialog = null | 'settings' | 'checkin' | 'focus' | 'help' | 'away' | 'goaldone' | 'farm';
 export interface FocusRun { place: PlaceId; label: string; taskId?: string; minutes: number; endsAt: number; left: number; paused: boolean; done?: boolean }
 export interface Toast { id: string; text: string; undo?: () => void }
 

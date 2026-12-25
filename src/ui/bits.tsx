@@ -31,8 +31,13 @@ export function KolamArt({ seed, progress = 1, size, dots = true, className = ''
 }
 
 export function Dialog({ title, onClose, children, className = '' }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
-  const ref = useRef<HTMLDialogElement>(null); const id = useId();
-  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
+  const ref = useRef<HTMLDialogElement>(null); const id = useId(); const opener = useRef(document.activeElement);
+  // React takes the dialog off the page before it can close, so the browser would lose the way back to the button that opened it.
+  useEffect(() => {
+    const d = ref.current!, usable = (e: Element | null) => e instanceof HTMLElement && e.isConnected && e !== document.body && !d.contains(e) ? e : null;
+    const back = usable(opener.current) ?? usable(document.activeElement); if (!d.open) d.showModal();
+    return () => { d.close(); const a = document.activeElement; if (!a || a === document.body || d.contains(a)) usable(back)?.focus({ preventScroll: true }); };
+  }, []);
   return (
     <dialog ref={ref} className={`dialog ${className}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }} onMouseDown={(e) => { if (e.target === ref.current) onClose(); }}>
       <div className="dialog-in">
