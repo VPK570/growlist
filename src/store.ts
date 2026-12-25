@@ -107,6 +107,7 @@ if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
   const v: View = !g ? 'intro' : g.season.status !== 'growing' ? (view === 'closing' || view === 'result' ? view : 'over') : !game || game.season.status !== 'growing' ? 'home' : view;
   useStore.setState({ game: g, settings: { ...DEFAULTS, ...(d.settings as Partial<Settings>) }, view: v, ...(v !== view ? { dialog: null, preview: null, report: null, focus: null, draftLook: null } : {}) });
 });
-export const field = (g: GameState, day = E.closedDays(g.season)) => fieldAfter(g.season, day);
+/** The field after `day` days, with today's job as far as it has got. */
+export const field = (g: GameState, day = E.closedDays(g.season)) => fieldAfter(g.season, day, E.liveShare(g));
 /** The list as one row of lamps: tasks first, then habits. */
 export const lampsOf = (g: GameState) => [...g.tasks.filter((t) => t.day === E.listDay(g.season)).map((t) => ({ kind: 'task' as const, id: t.id, title: t.title, done: t.done })), ...g.habits.map((h) => ({ kind: 'habit' as const, id: h.id, title: h.title, done: E.isHabitDone(h, g.season) }))];
