@@ -4,7 +4,9 @@
 
 A to-do list and habit tracker set on a floating rice farm in Tamil Nadu. Finish your list for the day and your farmer does one real job in the field. Keep it up for 30 days and you bring in a harvest.
 
-![The title screen: a floating island with a tiled house, a banyan and a golden rice field](docs/title.jpg)
+**[Try it in your browser](https://krishnagrowlist.vercel.app)**. There is nothing to install and no account to make.
+
+[![The title screen: a floating island with a tiled house, a banyan and a golden rice field](docs/title.jpg)](https://krishnagrowlist.vercel.app)
 
 | | |
 |---|---|
