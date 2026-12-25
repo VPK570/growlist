@@ -409,6 +409,37 @@ export function buildGrass(canvas: HTMLCanvasElement, count: number, land = fals
   return mesh;
 }
 export const uFoot = { value: new THREE.Vector3(99, 0, 99) };
+
+/** Flower beds along the paths: bought once, or planted by focus sessions one at a time. */
+export function buildFlowers() {
+  const spots: [number, number][] = [];
+  const R = rng(8);
+  for (const p of PATHS) for (let i = 1; i < p.pts.length; i++) {
+    const [ax, az] = p.pts[i - 1], [bx, bz] = p.pts[i], L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L;
+    for (let d = 0.3; d < L; d += 0.42) for (const s of [-1, 1]) {
+      const o = p.w * 0.5 + 0.3 + R() * 0.3, x = ax + ((bx - ax) * d) / L + nx * o * s, z = az + ((bz - az) * d) / L + nz * o * s;
+      if (rim(x, z) < 0.93 && pathDist(x, z) > 0.12 && !inField(x, z, 0.7) && !inNursery(x, z, 0.4) && hyp(x, z, KOLAM) > 4.1 && !inHouse(x, z, 0.2) && pondDist(x, z) > 1.15 && hyp(x, z, FLOOR) > 3.4) spots.push([x, z]);
+    }
+  }
+  spots.sort((a, b) => hyp(...a, KOLAM) - hyp(...b, KOLAM));
+  const b = new Batch();
+  const pet = new THREE.Color('#ffffff'), pet2 = new THREE.Color('#ffd9a0');
+  b.add(cyl(0.012, 0.016, 0.42, 4), '#4c8a36', { at: [0, 0.21, 0], sway: (p) => p.y * 0.6 });
+  b.add(sph(0.08, 7, 5), '#4c8a36', { at: [0.05, 0.14, 0], s: [1.6, 0.4, 0.7] }); b.add(sph(0.08, 7, 5), '#5c9b3c', { at: [-0.05, 0.22, 0.02], s: [1.6, 0.4, 0.7] });
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) b.add(sph(0.05, 5, 4), r === 2 ? pet2 : pet, { at: [Math.cos(i * 0.7 + r) * (0.1 - r * 0.036), 0.42 + r * 0.035, Math.sin(i * 0.7 + r) * (0.1 - r * 0.036)], s: [1, 0.7, 1], sway: 0.25 });
+  const mesh = new THREE.InstancedMesh(b.build(), patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), {
+    key: 'flower', vHead: 'attribute float aSway;\n', vMain: `{ vec3 o=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz; transformed+=inst(instanceMatrix,windAt(o))*aSway; }`,
+  }), spots.length);
+  const m = new THREE.Matrix4(), cols = ['#ff9d0a', '#ffc21a', '#ff7a1a', '#fff6e6', '#ffb01f'];
+  spots.forEach(([x, z], i) => {
+    const s = 0.85 + R() * 0.6;
+    m.compose(new THREE.Vector3(x, groundY(x, z) - 0.02, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, R() * 6, 0)), new THREE.Vector3(s, s, s));
+    mesh.setMatrixAt(i, m); mesh.setColorAt(i, new THREE.Color(cols[Math.floor(R() * cols.length)]));
+  });
+  mesh.castShadow = true; mesh.receiveShadow = true; mesh.count = 0; mesh.frustumCulled = false;
+  return { mesh, spots };
+}
+
 /** Lotus pond and the waterfall that spills from it over the edge of the island. */
 export function buildPond() {
   const grp = new THREE.Group();
