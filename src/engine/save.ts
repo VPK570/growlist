@@ -9,9 +9,10 @@ const LISTS = ['tasks', 'habits', 'ledger', 'owned', 'kolams', 'focus', 'past', 
 /** The one place where a saved farmer passes through, for every save of every version. */
 const openLook = (look: unknown): Look => migrateLook(look);
 
+const goalsOf = (x: Any): Any[] => (x.v < 3 ? [x.goal] : Array.isArray(x.goals) ? x.goals : []);
 function readable(x: Any | null | undefined): x is Any {
-  return !!x && typeof x === 'object' && (x.v === 1 || x.v === 2) && !!x.season && typeof x.season.day === 'number' && typeof x.season.n === 'number'
-    && !!x.season.jobs && Array.isArray(x.season.results) && !!x.goal && Array.isArray(x.goal.steps) && LISTS.every((k) => Array.isArray(x[k]))
+  return !!x && typeof x === 'object' && [1, 2, 3].includes(x.v) && !!x.season && typeof x.season.day === 'number' && typeof x.season.n === 'number'
+    && !!x.season.jobs && Array.isArray(x.season.results) && goalsOf(x).length > 0 && goalsOf(x).every((g) => !!g && Array.isArray(g.steps) && (x.v < 3 || typeof g.id === 'string')) && LISTS.every((k) => Array.isArray(x[k]))
     && (x.v === 1 || /^\d{4}-\d\d-\d\d$/.test(x.season.date));
 }
 
@@ -21,7 +22,7 @@ function readable(x: Any | null | undefined): x is Any {
  * Version 1 days closed with a button, so the open day can be older than today.
  * It becomes today's list, which means nobody loses lives for the days between.
  */
-function fromV1(old: Any, today: string): GameState {
+function fromV1(old: Any, today: string): Any {
   const g = structuredClone(old) as Any, se = g.season as Any;
   const growing = se.status === 'growing';
   const paused = growing && typeof se.pausedUntil === 'string' && se.pausedUntil > today;
@@ -52,7 +53,21 @@ function fromV1(old: Any, today: string): GameState {
   for (const x of g.goal.steps) if (x.done && x.doneDay) x.doneList = x.doneDay;
   g.v = 2;
   g.season = season;
-  return g as GameState;
+  return g;
+}
+
+/**
+ * Version 3 has a list of goals, and the farmer has a name instead of the farm. Pure.
+ *
+ * A farm name is not a person's name, so it is put aside and the farmer's name is asked for.
+ */
+function fromV2(old: Any): GameState {
+  const { goal, farmName, ...g } = structuredClone(old) as Any, id = `goal-${g.season.n}`;
+  for (const t of g.tasks) {
+    if (t.goal || t.stepId) t.goalId = id;
+    delete t.goal;
+  }
+  return { ...g, v: 3, goals: [{ ...goal, id }], ...(farmName ? { oldFarmName: farmName } : {}) } as GameState;
 }
 
 /** Opens a farm from any version, or returns null when it is not one. Never changes what it is given. */
@@ -60,7 +75,7 @@ export function migrate(raw: unknown, today: string): GameState | null {
   try {
     if (!readable(raw as Any)) return null;
     const x = raw as Any;
-    const g = x.v === 1 ? fromV1(x, today) : structuredClone(x) as GameState;
+    const g = x.v === 3 ? structuredClone(x) as GameState : fromV2(x.v === 1 ? fromV1(x, today) : x);
     g.look = openLook(g.look);
     // Tasks already ticked on an open version 1 list are paid under the new rules, because the old full-day points are gone.
     return x.v === 1 ? refresh(g) : g;

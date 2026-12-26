@@ -3,7 +3,7 @@ import * as E from '../engine/engine';
 import { longDate, today } from '../engine/dates';
 import { jobFor } from '../engine/plan';
 import type { CloseReport } from '../engine/engine';
-import type { GameState } from '../engine/types';
+import type { GameState, Look } from '../engine/types';
 import { lampsOf, useStore } from '../store';
 import type { PlaceId, World } from '../world/World';
 import { Dialog, Icon, Pick, plural, Switch } from './bits';
@@ -23,10 +23,20 @@ export function Dialogs({ g, startFocus, world }: { g: GameState; startFocus: (p
       {d === 'focus' && <FocusBox g={g} close={close} start={startFocus} />}
       {d === 'help' && <Help close={close} />}
       {d === 'away' && <Away g={g} close={close} />}
-      {d === 'goaldone' && <Dialog title="Goal done" onClose={close}><p>You finished every step of “{g.goal.title}”. That’s 150 points, and a finished goal doubles what the harvest pays.</p><p>There’s still time this season. You can add stretch steps in the Goals tab, and they’ll keep counting as goal work.</p><footer className="row"><button className="btn main" onClick={close}>Keep growing</button><button className="btn" onClick={() => { close(); s.set({ tab: 'goals', open: true, view: 'home' }); }}>Add a stretch step</button></footer></Dialog>}
-      {s.draftLook && s.view === 'home' && <section className="sheet"><div className="sheet-body"><h1>Your farmer</h1><Looks look={s.draftLook} set={(l) => { s.set({ draftLook: l }); world.current?.setLookNow(l); }} /></div><footer className="row"><button className="btn main big" onClick={() => s.set({ game: { ...g, look: s.draftLook! }, draftLook: null })}>Save</button><button className="btn big" onClick={() => s.set({ draftLook: null })}>Cancel</button></footer></section>}
+      {d === 'goaldone' && <GoalDone g={g} close={close} />}
+      {s.draftLook && s.view === 'home' && <Farmer g={g} look={s.draftLook} world={world} />}
     </>
   );
+}
+
+function Farmer({ g, look, world }: { g: GameState; look: Look; world: RefObject<World | null> }) {
+  const s = useStore(); const [name, setName] = useState(g.farmerName ?? '');
+  return <form className="sheet" onSubmit={(e) => { e.preventDefault(); s.set({ game: { ...g, look, ...(name.trim() || g.farmerName !== undefined ? { farmerName: name.trim() } : {}) }, draftLook: null }); }}><div className="sheet-body"><h1>Your farmer</h1><label className="field">Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={32} autoComplete="off" /></label><Looks look={look} set={(l) => { s.set({ draftLook: l }); world.current?.setLookNow(l); }} /></div><footer className="row"><button className="btn main big">Save</button><button type="button" className="btn big" onClick={() => s.set({ draftLook: null })}>Cancel</button></footer></form>;
+}
+
+function GoalDone({ g, close }: { g: GameState; close: () => void }) {
+  const s = useStore(), won = s.goalDone, goal = E.findGoal(g, won?.goalId), all = g.goals.every((x) => x.completedDay);
+  return <Dialog title="Goal done" onClose={close}><p>You finished every step{goal ? ` of “${goal.title}”` : ''}. {won?.points ? `That’s ${won.points} points.` : 'You already have all of this month’s goal points.'} {all ? 'With every goal done, the harvest pays in full for your goals.' : 'The harvest pays more for each goal you finish.'}</p><p>There’s still time this season. You can add stretch steps in the Goals tab, and they’ll keep counting as goal work.</p><footer className="row"><button className="btn main" onClick={close}>Keep growing</button><button className="btn" onClick={() => { close(); s.set({ tab: 'goals', open: true, view: 'home' }); }}>Add a stretch step</button></footer></Dialog>;
 }
 
 function FocusBox({ g, close, start }: { g: GameState; close: () => void; start: (p: PlaceId, m: number, label: string, id?: string) => void }) {
@@ -55,7 +65,7 @@ function Checkin({ g, close }: { g: GameState; close: () => void }) {
 function Help({ close }: { close: () => void }) {
   return (
     <Dialog title="How it works" onClose={close}>
-      <ul className="help"><li><b>Each task</b> does its share of the day’s farm job and earns 10 points, or 15 if it’s for your monthly goal. The first 7 tasks a day earn points.</li><li><b>The day closes by itself at midnight.</b> Finish 75% of your tasks for a day of work. From 50% no life is lost, but the count of days in a row starts again.</li><li><b>Under 50%</b> uses one of your 7 lives. When all 7 are gone, a flood takes the crop.</li><li><b>Six days of work in a row</b> earn 30 points and a rest day. You can save two. On a rest day the farm stands still, and a saved one is used before a life is.</li><li><b>Yesterday’s unfinished tasks</b> can be added to today to finish yesterday’s farm job.</li><li><b>The crop needs fertilizer</b> on days 6, 12, 18 and 24. Three days of work on your goal earn a free bag. Without a bag, pests get into a few patches.</li><li><b>Habits</b> draw the day’s kolam. The farm doesn’t depend on them.</li><li><b>On day 30</b> the harvest pays up to 500 points, depending on the crop and your goal.</li></ul>
+      <ul className="help"><li><b>Each task</b> does its share of the day’s farm job and earns 10 points, or 15 if it’s for one of your monthly goals. The first 7 tasks a day earn points.</li><li><b>The day closes by itself at midnight.</b> Finish 75% of your tasks for a day of work. From 50% no life is lost, but the count of days in a row starts again.</li><li><b>Under 50%</b> uses one of your 7 lives. When all 7 are gone, a flood takes the crop.</li><li><b>Six days of work in a row</b> earn 30 points and a rest day. You can save two. On a rest day the farm stands still, and a saved one is used before a life is.</li><li><b>Yesterday’s unfinished tasks</b> can be added to today to finish yesterday’s farm job.</li><li><b>The crop needs fertilizer</b> on days 6, 12, 18 and 24. Three days of work on any goal earn a free bag. Without a bag, pests get into a few patches.</li><li><b>Habits</b> draw the day’s kolam. The farm doesn’t depend on them.</li><li><b>On day 30</b> the harvest pays up to 500 points, depending on the crop and your goals. A month’s goals share 150 more points between them.</li></ul>
       <h3>Keys</h3><dl className="keylist">{[['N', 'New task'], ['1 to 9', 'Tick a task or habit'], ['F', 'Focus'], ['W', 'Walk around'], ['P', 'Photo'], ['H', 'Hide or show the planner'], ['Esc', 'Go back, or skip a scene']].map(([k, t]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{t}</dd></div>)}</dl>
     </Dialog>
   );
@@ -81,7 +91,7 @@ function SettingsBox({ g, close }: { g: GameState; close: () => void }) {
       <div className="row"><button className="btn" onClick={() => { close(); s.set({ draftLook: { ...g.look }, view: 'home', preview: null }); }}>Change my farmer</button><button className="btn" onClick={() => s.set({ dialog: 'help' })}>How it works</button></div>
       <h3>Your data</h3><p className="hint">Everything is saved in this browser only. Download a backup to move it or keep it safe.</p>
       <div className="row"><button className="btn" onClick={save}>Download backup</button><Restore label="Open a backup" load={(f) => { const ok = s.load(f); if (ok) s.toast('Backup opened.'); return ok; }} /></div>
-      {sure ? <div className="trouble"><p><b>Delete {g.farmName} and start over?</b> This removes your farm, list, points and kolams from this browser. It can’t be undone.</p><div className="row"><button className="btn bad" onClick={s.reset}>Delete my farm</button><button className="btn" onClick={() => setSure(false)}>Keep it</button></div></div> : <button className="btn quiet" onClick={() => setSure(true)}>Start over</button>}
+      {sure ? <div className="trouble"><p><b>Delete your farm and start over?</b> This removes your farmer, field, list, points and kolams from this browser. It can’t be undone.</p><div className="row"><button className="btn bad" onClick={s.reset}>Delete my farm</button><button className="btn" onClick={() => setSure(false)}>Keep it</button></div></div> : <button className="btn quiet" onClick={() => setSure(true)}>Start over</button>}
     </Dialog>
   );
 }

@@ -450,11 +450,15 @@ export class World {
     if (++this.hoverN % 3) return; const h = this.hit(); const id = h ? h.object.userData.id + (h.object.userData.index ?? '') : ''; if (id !== this.hoverId) { this.hoverId = id; this.canvas.style.cursor = id ? 'pointer' : 'grab'; if (!h) this.on.hover?.(null); }
     if (h) { const p = h.object.position.clone(); p.y += h.object.userData.id === 'lamp' ? 0.7 : (h.object as THREE.Mesh<THREE.BoxGeometry>).geometry.parameters.height / 2 + 0.2; p.project(this.camera); const r = this.canvas.getBoundingClientRect(); this.on.hover?.({ id: h.object.userData.id, label: h.object.userData.label ?? '', index: h.object.userData.index, x: r.left + (p.x * 0.5 + 0.5) * r.width, y: r.top + (-p.y * 0.5 + 0.5) * r.height }); }
   }
+  /** Tall screens see less to the sides, so the camera stands further back. */
+  private narrow() { const a = this.camera.aspect; return a < 0.9 ? lerp(1, 1.5, clamp((0.9 - a) / 0.45, 0, 1)) : 1; }
   private cameraStep(dt: number, run: number) {
+    // The whole farmer fits next to the sheet, or in the top 38% of a phone, above it. A wider lens and not a longer distance, because the bell gate stands behind the camera.
+    if (this.mode === 'look') { this.want.dist = 6.4 / this.narrow(); this.want.fov = this.canvas.clientWidth < 760 ? 62 : 32; }
     const n = this.now, w = this.want; if (this.orbit) w.az += this.orbit * dt;
     if (this.tweenCam) { const c = this.tweenCam; c.t += run; const k = ease(Math.min(1, c.t / c.d)); n.t.lerpVectors(c.from.t, c.to.t, k); n.az = lerp(c.from.az, c.to.az, k); n.el = lerp(c.from.el, c.to.el, k); n.dist = lerp(c.from.dist, c.to.dist, k); n.fov = lerp(c.from.fov, c.to.fov, k); n.blur = lerp(c.from.blur, c.to.blur, k); if (c.t >= c.d) { this.tweenCam = null; c.done(); } }
     else { if (this.follow) w.t.copy(this.follow()); const k = this.st.reduce ? 1 : 1 - Math.exp(-dt * this.camLag), kr = this.st.reduce ? 1 : 1 - Math.exp(-dt * (this.drag ? 16 : this.camLag * 1.3)); n.t.lerp(w.t, k); n.az += (w.az - n.az) * kr; n.el += (w.el - n.el) * kr; n.dist += (w.dist * this.zoomK - n.dist) * k; n.fov += (w.fov - n.fov) * k; n.blur += (w.blur - n.blur) * k; }
-    const c = this.camera, ce = Math.cos(n.el), narrow = c.aspect < 0.9 ? lerp(1, 1.5, clamp((0.9 - c.aspect) / 0.45, 0, 1)) : 1, D = n.dist * (this.mode === 'walk' || this.mode === 'focus' ? 1 : narrow); c.position.set(n.t.x + Math.sin(n.az) * ce * D, n.t.y + Math.sin(n.el) * D, n.t.z + Math.cos(n.az) * ce * D);
+    const c = this.camera, ce = Math.cos(n.el), narrow = this.narrow(), D = n.dist * (this.mode === 'walk' || this.mode === 'focus' ? 1 : narrow); c.position.set(n.t.x + Math.sin(n.az) * ce * D, n.t.y + Math.sin(n.el) * D, n.t.z + Math.cos(n.az) * ce * D);
     if (this.mode === 'walk') c.position.y = Math.max(c.position.y, by(c.position.x, c.position.z) + 0.5);
     if (this.shake > 0.002) { this.shake *= Math.exp(-dt * 1.8); c.position.x += (Math.random() - 0.5) * this.shake; c.position.y += (Math.random() - 0.5) * this.shake; }
     c.lookAt(n.t); c.fov = n.fov; const ik = 1 - Math.exp(-dt * 4); this.inset.x += (this.insetTo.x - this.inset.x) * ik; this.inset.y += (this.insetTo.y - this.inset.y) * ik; const { clientWidth: W, clientHeight: H } = this.canvas; c.aspect = W / Math.max(1, H); c.setViewOffset(W, H, -this.inset.x, -this.inset.y, W, H); c.updateMatrixWorld();

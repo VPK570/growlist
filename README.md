@@ -29,14 +29,15 @@ Then open the address it prints. To serve the built site instead, use `npm run b
 ## How it works
 
 - **Each task draws part of the day's kolam** and lights a lamp beside it. The pattern changes every day.
-- **Each task does its share of that day's farm job**, from ploughing on day 1 to the harvest on day 30. It earns 10 points, or 15 if it is for your monthly goal.
+- **Each task does its share of that day's farm job**, from ploughing on day 1 to the harvest on day 30. It earns 10 points, or 15 if it is for one of your monthly goals.
 - **The day closes by itself at midnight.** Finish **75% or more** of your tasks and it is a day of work. From **50%** no life is lost, but the run of days starts again. **Under 50%** uses a life.
 - **You have 7 lives a season.** The 7th missed day brings a flood. Paused days and rest days never cost a life.
 - **Six days of work in a row** earn a rest day. The farm stands still that day and the harvest comes one day later.
 - **Yesterday's unfinished tasks** can be added to today, to finish yesterday's farm job.
-- **The crop needs fertilizer** on days 6, 12, 18 and 24. Three days of work on your monthly goal earn a free bag. Without one, pests damage a few patches.
-- **Habits** help draw the kolam and do not affect the farm.
-- **The harvest pays more** when the crop is healthy and your monthly goal is done.
+- **The crop needs fertilizer** on days 6, 12, 18 and 24. Three days of work on any monthly goal earn a free bag. Without one, pests damage a few patches.
+- **You can have up to 7 goals a month.** Finishing them earns 150 points, shared between the goals.
+- **Habits** light a row of 30 oil lamps, one for each day. They help draw the kolam and do not affect the farm.
+- **The harvest pays more** when the crop is healthy and your monthly goals are done.
 
 You can also design your farmer, walk around, run focus timers, take photos, and spend points on animals, lanterns and a second island. Press `?` in the app for the rules and keyboard shortcuts.
 

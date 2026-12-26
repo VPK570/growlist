@@ -1,11 +1,15 @@
 import { addDays } from './dates';
 import { jobFor, LAST_WAIT_DAY, PLANT_DAY, SEASON_DAYS } from './plan';
 import { shopItem } from './shop';
-import type { DayResult, GameState, Goal, Habit, Look, Outcome, Season, ShopId, Task } from './types';
+import type { DayResult, GameState, Goal, GoalDraft, GoalStep, Habit, Look, Outcome, Season, ShopId, Task } from './types';
 
 /** Numbers marked "suggested" are not settled yet and are meant to be easy to change. */
 export const RULES = {
-  start: 100, task: 10, goalTask: 15, streak: 30, streakDays: 6, goalDone: 150, harvest: 500,
+  start: 100, task: 10, goalTask: 15, streak: 30, streakDays: 6, harvest: 500,
+  /** Shared between all of a season's goals, however many there are. */
+  goalDone: 150,
+  /** Suggested: the most goals in one month. */
+  maxGoals: 7,
   /** Suggested: only the first tasks finished each day are paid. */
   paidTasks: 7,
   /** Percent of the day's own tasks for a day of work, and to keep a life. */
@@ -41,6 +45,8 @@ export const listDay = (season: Season) => Math.max(1, season.results.length + (
 export const resultOf = (season: Season, day: number) => (day <= closedDays(season) ? season.results.findLast((r) => r.day === day) : undefined);
 export const isHabitDone = (h: Habit, s: Season, day = listDay(s)) => !!h.done[dayKey(s.n, day)];
 export const weekOf = (day: number) => Math.min(4, Math.floor((day - 1) / 7) + 1);
+/** What to call the farmer in a sentence. */
+export const farmerOf = (s: GameState) => s.farmerName || 'Your farmer';
 export const owns = (s: GameState, id: ShopId) => s.owned.includes(id);
 
 export function goalProgress(g: Goal): number {
@@ -48,6 +54,19 @@ export function goalProgress(g: Goal): number {
   const base = g.steps.filter((x) => !x.stretch);
   return base.length ? base.filter((x) => x.done).length / base.length : 0;
 }
+/** Progress over all of the month's goals. Each goal counts the same, whatever its number of steps. */
+export const goalsProgress = (s: GameState) => (s.goals.length ? s.goals.reduce((a, g) => a + goalProgress(g), 0) / s.goals.length : 0);
+export const findGoal = (s: GameState, id: string | undefined) => (id ? s.goals.find((g) => g.id === id) : undefined);
+export function findStep(s: GameState, stepId: string | undefined): { goal: Goal; step: GoalStep } | undefined {
+  if (stepId) for (const goal of s.goals) { const step = goal.steps.find((x) => x.id === stepId); if (step) return { goal, step }; }
+  return undefined;
+}
+
+const GOAL_DONE = 'Monthly goal done';
+/** What is left of this season's shared goal points. Read from the ledger, so no order of adding, finishing and deleting goals can pay more. */
+export const goalPointsLeft = (s: GameState) => Math.max(0, RULES.goalDone - s.ledger.reduce((a, e) => a + (e.season === s.season.n && e.reason === GOAL_DONE ? e.amount : 0), 0));
+/** What finishing one more goal pays now: an equal part of what is left. The last open goal gets all of it, so the parts always add up. */
+export const goalShare = (s: GameState) => { const open = s.goals.filter((g) => !g.completedDay).length; return open ? Math.round(goalPointsLeft(s) / open) : 0; };
 
 /** Today's own tasks: the only thing that decides the day and its farm job. */
 export const ownTasks = (s: GameState) => { const l = listDay(s.season); return s.tasks.filter((t) => t.day === l && !t.carried && !t.extra); };
@@ -59,8 +78,8 @@ export function dayTally(s: GameState) {
   const total = own.length;
   const done = own.filter((t) => t.done).length;
   const habits = s.habits.filter((h) => isHabitDone(h, s.season));
-  const goalWork = s.tasks.some((t) => t.day === list && t.done && (t.goal || t.stepId))
-    || s.goal.steps.some((x) => x.done && x.doneList === list)
+  const goalWork = s.tasks.some((t) => t.day === list && t.done && t.goalId)
+    || s.goals.some((g) => g.steps.some((x) => x.done && x.doneList === list))
     || (RULES.habitGoalWork && habits.some((h) => h.goal));
   // The kolam is drawn by habits as well as tasks. It never touches the farm.
   const kTotal = total + s.habits.length, kDone = done + habits.length;
@@ -118,7 +137,7 @@ export function refresh(s: GameState, at = Date.now()): GameState {
   if (se.status !== 'growing') return s;
   const list = listDay(se);
   const paid = new Map(ownTasks(s).filter((t) => t.done).sort((a, b) => (a.doneAt ?? 0) - (b.doneAt ?? 0)).slice(0, RULES.paidTasks)
-    .map((t) => [t.id, t.goal || t.stepId ? { amount: RULES.goalTask, reason: 'Goal task' } : { amount: RULES.task, reason: 'Task' }]));
+    .map((t) => [t.id, t.goalId ? { amount: RULES.goalTask, reason: 'Goal task' } : { amount: RULES.task, reason: 'Task' }]));
   s.ledger = s.ledger.filter((e) => {
     if (!e.taskId || e.season !== se.n || e.list !== list) return true;
     const p = paid.get(e.taskId);
@@ -150,7 +169,7 @@ export function carryOver(prev: GameState, yes: boolean, at = Date.now()): GameS
   const s = structuredClone(prev), left = s.season.leftover!;
   left.choice = yes ? 'added' : 'no';
   if (yes) for (const t of tasks) {
-    const done = !!t.stepId && !!s.goal.steps.find((x) => x.id === t.stepId)?.done;
+    const done = !!findStep(s, t.stepId)?.step.done;
     s.tasks.push({ ...t, id: uid(), day: listDay(s.season), done, ...(left.held ? {} : { carried: true }) });
   }
   return refresh(s, at);
@@ -163,12 +182,14 @@ export function newSeason(n: number, startDate: string): Season {
   };
 }
 
-export interface Setup { farmName: string; look: Look; goalTitle: string; steps: string[]; habits: { title: string; goal: boolean }[]; startDate: string }
+export interface Setup { farmerName: string; look: Look; goals: GoalDraft[]; habits: { title: string; goal: boolean }[]; startDate: string }
+
+const newGoal = (d: GoalDraft): Goal => ({ id: uid(), title: d.title, steps: d.steps.map((title) => ({ id: uid(), title, done: false })) });
 
 export function newGame(setup: Setup, at = Date.now()): GameState {
   const s: GameState = {
-    v: 2, farmName: setup.farmName, look: setup.look, season: newSeason(1, setup.startDate),
-    goal: { title: setup.goalTitle, steps: setup.steps.map((title) => ({ id: uid(), title, done: false })) },
+    v: 3, farmerName: setup.farmerName, look: setup.look, season: newSeason(1, setup.startDate),
+    goals: setup.goals.map(newGoal),
     weekGoals: [], tasks: [], ledger: [], bags: 0, owned: [], kolams: [], focus: [], badges: [], past: [],
     habits: setup.habits.map((h) => ({ id: uid(), title: h.title, goal: h.goal, done: {}, createdKey: dayKey(1, 1) })),
   };
@@ -177,14 +198,14 @@ export function newGame(setup: Setup, at = Date.now()): GameState {
 }
 
 /** Next season: points, land, bags, habits and kolams stay. Season counters restart. */
-export function nextSeason(prev: GameState, goalTitle: string, steps: string[], startDate: string): GameState {
+export function nextSeason(prev: GameState, goals: GoalDraft[], startDate: string): GameState {
   const s = structuredClone(prev);
   s.past.push({
-    n: prev.season.n, status: prev.season.status, goal: prev.goal.title,
+    n: prev.season.n, status: prev.season.status, goal: prev.goals.map((g) => g.title).join(', '),
     yield: prev.season.harvest?.yield ?? 0, points: prev.season.harvest?.points ?? 0, endDate: prev.season.date,
   });
   s.season = newSeason(prev.season.n + 1, startDate);
-  s.goal = { title: goalTitle, steps: steps.map((title) => ({ id: uid(), title, done: false })) };
+  s.goals = goals.map(newGoal);
   s.weekGoals = [];
   s.tasks = [];
   if (owns(s, 'cattle')) s.bags += 1;
@@ -290,7 +311,7 @@ export function closeDay(prev: GameState, date: string, at = Date.now()): { stat
 
     if (se.status === 'growing' && day >= SEASON_DAYS && (outcome !== 'missed' || (se.jobs[SEASON_DAYS]?.credit ?? 0) * 100 >= RULES.half || day >= LAST_WAIT_DAY)) {
       const y = seasonYield(se);
-      const g = goalProgress(s.goal);
+      const g = goalsProgress(s);
       const points = harvestPoints(y, g);
       earn(s, points, 'Harvest', at);
       se.harvest = { yield: y, goal: g, points, sacks: Math.max(1, Math.round(y * 14)) };
@@ -392,36 +413,91 @@ export function buy(prev: GameState, id: ShopId, at = Date.now()): GameState {
   return s;
 }
 
-/** Ticks a goal step and pays the goal bonus the moment the last planned step is done. */
-export function setStep(prev: GameState, stepId: string, done: boolean, at = Date.now()): { state: GameState; completed: boolean } {
+/** A goal that was just finished, and its part of the shared goal points. */
+export interface GoalFinished { goalId: string; points: number }
+
+/** Ticks a goal step and pays the goal's share the moment its last planned step is done. */
+export function setStep(prev: GameState, stepId: string, done: boolean, at = Date.now()): { state: GameState; completed: GoalFinished | null } {
   const s = structuredClone(prev);
-  const step = s.goal.steps.find((x) => x.id === stepId);
-  if (!step) return { state: prev, completed: false };
+  const found = findStep(s, stepId);
+  if (!found) return { state: prev, completed: null };
+  const { goal, step } = found;
   step.done = done;
   const list = listDay(s.season);
   step.doneDay = done ? s.season.day : undefined;
   step.doneList = done ? list : undefined;
   for (const t of s.tasks) if (t.stepId === stepId && t.day === list) { t.done = done; t.doneAt = done ? at : undefined; }
-  const base = s.goal.steps.filter((x) => !x.stretch);
-  let completed = false;
-  if (!s.goal.completedDay && base.length > 0 && base.every((x) => x.done)) {
-    s.goal.completedDay = s.season.day;
-    earn(s, RULES.goalDone, 'Monthly goal done', at);
+  const base = goal.steps.filter((x) => !x.stretch);
+  let completed: GoalFinished | null = null;
+  if (!goal.completedDay && base.length > 0 && base.every((x) => x.done)) {
+    const points = goalShare(s);
+    goal.completedDay = s.season.day;
+    if (points) earn(s, points, GOAL_DONE, at);
     badge(s, 'goal');
-    completed = true;
+    completed = { goalId: goal.id, points };
   }
   return { state: refresh(s, at), completed };
 }
 
-export function toggleTask(prev: GameState, id: string, at = Date.now()): { state: GameState; done: boolean; completed: boolean } {
+export function toggleTask(prev: GameState, id: string, at = Date.now()): { state: GameState; done: boolean; completed: GoalFinished | null } {
   const t = prev.tasks.find((x) => x.id === id);
-  if (!t) return { state: prev, done: false, completed: false };
-  if (t.stepId) { const r = setStep(prev, t.stepId, !t.done, at); return { state: r.state, done: !t.done, completed: r.completed }; }
+  if (!t) return { state: prev, done: false, completed: null };
+  if (findStep(prev, t.stepId)) { const r = setStep(prev, t.stepId!, !t.done, at); return { state: r.state, done: !t.done, completed: r.completed }; }
   const s = structuredClone(prev);
   const x = s.tasks.find((y) => y.id === id)! as Task;
   x.done = !x.done;
   x.doneAt = x.done ? at : undefined;
-  return { state: refresh(s, at), done: x.done, completed: false };
+  return { state: refresh(s, at), done: x.done, completed: null };
+}
+
+export function addGoal(prev: GameState, draft: GoalDraft): GameState {
+  if (prev.goals.length >= RULES.maxGoals) return prev;
+  const s = structuredClone(prev);
+  s.goals.push(newGoal(draft));
+  return s;
+}
+
+/** Deletes a goal, but never the last one. Its tasks stay on the list as ordinary tasks. */
+export function removeGoal(prev: GameState, id: string, at = Date.now()): GameState {
+  if (prev.goals.length < 2 || !findGoal(prev, id)) return prev;
+  const s = structuredClone(prev);
+  s.goals = s.goals.filter((g) => g.id !== id);
+  for (const t of s.tasks) if (t.goalId === id) { delete t.goalId; delete t.stepId; }
+  return refresh(s, at);
+}
+
+/** Undoes `removeGoal`. `before` is the state from just before it. Points that were paid since then stay paid. */
+export function restoreGoal(now: GameState, before: GameState, id: string, at = Date.now()): GameState {
+  const goal = findGoal(before, id);
+  if (!goal || findGoal(now, id) || now.season.n !== before.season.n) return now;
+  const s = structuredClone(now);
+  s.goals.splice(before.goals.indexOf(goal), 0, structuredClone(goal));
+  for (const t of s.tasks) {
+    const old = before.tasks.find((x) => x.id === t.id);
+    if (old?.goalId !== id || t.goalId) continue;
+    t.goalId = id;
+    // A task ticked in the meantime no longer matches its step, so it stays a plain goal task.
+    if (old.stepId && findStep(s, old.stepId)?.step.done === t.done) t.stepId = old.stepId;
+  }
+  return refresh(s, at);
+}
+
+/** Links a task to a goal, or to none. A task that is a goal step always belongs to that step's goal. */
+export function linkTask(prev: GameState, taskId: string, goalId: string | undefined, at = Date.now()): GameState {
+  const s = structuredClone(prev), t = s.tasks.find((x) => x.id === taskId);
+  if (!t || t.stepId || (goalId && !findGoal(s, goalId))) return prev;
+  if (goalId) t.goalId = goalId; else delete t.goalId;
+  return refresh(s, at);
+}
+
+/** Deletes a step and its task for today. Older copies of the task stay, no longer tied to a step. */
+export function removeStep(prev: GameState, stepId: string, at = Date.now()): GameState {
+  const s = structuredClone(prev), found = findStep(s, stepId);
+  if (!found) return prev;
+  found.goal.steps = found.goal.steps.filter((x) => x.id !== stepId);
+  s.tasks = s.tasks.filter((t) => t.stepId !== stepId || t.day !== listDay(s.season) || t.carried);
+  for (const t of s.tasks) if (t.stepId === stepId) delete t.stepId;
+  return refresh(s, at);
 }
 
 export function habitRun(h: Habit, season: Season): number {

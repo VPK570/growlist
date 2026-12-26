@@ -16,6 +16,7 @@ import { KolamArt } from './ui/bits';
 
 /** The farm behind the title: one evening before harvest. */
 const DEMO: SceneParams = fieldAfter(newSeason(1, '2026-01-01'), 28);
+const FRESH = newSeason(1, '2026-01-01');
 const LEVELS: Quality[] = ['full', 'balanced', 'light'];
 
 /** Picks a starting level from the graphics chip. The frame timer lowers it later if needed. */
@@ -37,15 +38,15 @@ export function App() {
   const s = useStore(); const g = s.game; const { settings, view } = s;
   const canvas = useRef<HTMLCanvasElement>(null); const world = useRef<World | null>(null);
   const [load, setLoad] = useState<'loading' | 'ready' | 'none'>('loading'); const [gen, setGen] = useState(0); const [slow, setSlow] = useState<Quality | null>(null); const guess = useMemo(guessQuality, []);
-  const [hover, setHover] = useState<{ label: string; x: number; y: number } | null>(null); const [spot, setSpot] = useState<Spot | null>(null); const [setupLook, setSetupLook] = useState(false);
+  const [hover, setHover] = useState<{ label: string; x: number; y: number } | null>(null); const [spot, setSpot] = useState<Spot | null>(null); const [setupLook, setSetupLook] = useState(false); const [demo, setDemo] = useState<number | null>(null);
   const quality: Quality = settings.quality === 'auto' ? slow ?? guess : slow && LEVELS.indexOf(slow) > LEVELS.indexOf(settings.quality) ? slow : settings.quality;
   const [sysReduce, setSysReduce] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches); useEffect(() => { const m = matchMedia('(prefers-reduced-motion: reduce)'), f = () => setSysReduce(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
   const reduce = settings.motion === 'reduced' || (settings.motion === 'system' && sysReduce);
 
   const lamps = g ? lampsOf(g) : []; const tally = g ? E.dayTally(g) : null;
   const ws: WorldState = {
-    params: g ? (view === 'closing' ? field(g, Math.min(E.closedDays(g.season), 30) - 1) : field(g)) : view === 'setup' ? EMPTY : DEMO, frac: tally ? tally.kolam.frac : view === 'intro' ? 1 : 0, seed: g ? E.kolamSeed(g.season.n, E.listDay(g.season)) : 1048, lamps: g ? lamps.map((l) => l.done) : [true, true, true, true, true], look: s.draftLook ?? g?.look ?? DEFAULT_LOOK,
-    owned: g?.owned ?? [], blooms: g?.focus.length ?? 0, coloured: !!g && E.owns(g, 'colours'), clockSky: settings.sky === 'clock' && view !== 'intro', reduce, quality, job: g ? jobFor(g.season.day) : undefined,
+    params: g ? (view === 'closing' ? field(g, Math.min(E.closedDays(g.season), 30) - 1) : field(g)) : view === 'setup' ? (demo ? fieldAfter(FRESH, 0, demo) : EMPTY) : DEMO, frac: tally ? tally.kolam.frac : view === 'intro' ? 1 : 0, seed: g ? E.kolamSeed(g.season.n, E.listDay(g.season)) : 1048, lamps: g ? lamps.map((l) => l.done) : view === 'setup' && demo !== null ? [demo > 0] : [true, true, true, true, true], look: s.draftLook ?? g?.look ?? DEFAULT_LOOK,
+    owned: g?.owned ?? [], blooms: g?.focus.length ?? 0, coloured: !!g && E.owns(g, 'colours'), clockSky: settings.sky === 'clock' && view !== 'intro', reduce, quality, job: g ? jobFor(g.season.day) : demo !== null ? jobFor(1) : undefined,
   };
   const wsRef = useRef(ws); wsRef.current = ws;
 
@@ -75,14 +76,14 @@ export function App() {
 
   // ---------- state to world ----------
   useEffect(() => { if (load === 'ready' && view !== 'closing' && view !== 'result') world.current?.sync(ws); });
-  const mode: Mode | null = view === 'intro' ? 'intro' : view === 'setup' ? (setupLook ? 'look' : 'intro') : view === 'home' ? (s.draftLook ? 'look' : 'home') : view === 'walk' || view === 'photo' ? view : view === 'focus' ? 'focus' : view === 'over' ? 'home' : null;
+  const mode: Mode | null = view === 'intro' ? 'intro' : view === 'setup' ? (setupLook ? 'look' : demo !== null ? 'home' : 'intro') : view === 'home' ? (s.draftLook ? 'look' : 'home') : view === 'walk' || view === 'photo' ? view : view === 'focus' ? 'focus' : view === 'over' ? 'home' : null;
   const place = s.focus?.place; useEffect(() => { if (load === 'ready' && mode) { world.current?.setMode(mode, place); setHover(null); } }, [mode, place, load]);
   useEffect(() => { const w = world.current; if (load !== 'ready' || !w || view !== 'home') return; w.preview(s.preview === null || !g ? null : field(g, s.preview)); }, [s.preview, load, view]);
   useEffect(() => {
     const inset = () => { const w = world.current; if (!w) return; const small = innerWidth < 760; const h = innerHeight;
-      if (view === 'home' && s.open) small ? w.setInset(0, 0, 0, h * 0.5) : w.setInset(410, 0, 0, 60); else if (view === 'setup' || view === 'over') small ? w.setInset(0, 0, 0, h * 0.5) : w.setInset(Math.min(560, innerWidth * 0.42), 0, 0, 0); else if (view === 'intro' && !small) w.setInset(innerWidth * 0.3, 0, 0, 0); else w.setInset(0, 0, 0, view === 'focus' ? 90 : small && view === 'intro' ? h * 0.3 : 0); };
+      if (mode === 'look') small ? w.setInset(0, 0, 0, h * 0.62) : w.setInset(Math.min(560, innerWidth * 0.42), 0, 0, 0); else if (view === 'home' && s.open) small ? w.setInset(0, 0, 0, h * 0.5) : w.setInset(410, 0, 0, 60); else if (view === 'setup' || view === 'over') small ? w.setInset(0, 0, 0, h * 0.5) : w.setInset(Math.min(560, innerWidth * 0.42), 0, 0, 0); else if (view === 'intro' && !small) w.setInset(innerWidth * 0.3, 0, 0, 0); else w.setInset(0, 0, 0, view === 'focus' ? 90 : small && view === 'intro' ? h * 0.3 : 0); };
     inset(); addEventListener('resize', inset); return () => removeEventListener('resize', inset);
-  }, [view, s.open, load]);
+  }, [view, s.open, load, mode]);
 
   // ---------- sound ----------
   const [amb, setAmb] = useState({ rain: false, night: false });
@@ -115,7 +116,7 @@ export function App() {
   const lampsRef = useRef(lamps); lampsRef.current = lamps;
   const pickRef = useRef<(id: string, i?: number) => void>(() => {});
   pickRef.current = (id, i) => {
-    const st = useStore.getState(); if (id === 'lamp') { const l = lampsRef.current[i!]; if (l) toggle(l.kind, l.id); return; }
+    const st = useStore.getState(); if (!st.game) return; if (id === 'lamp') { const l = lampsRef.current[i!]; if (l) toggle(l.kind, l.id); return; }
     if (id.startsWith('focus:')) return st.set({ dialog: 'focus', focusPlace: id.slice(6) as PlaceId }); if (id === 'paatti') return st.set({ dialog: 'checkin' }); if (id === 'house') return st.set({ view: 'home', tab: 'farm', open: true });
     if (id === 'banyan' || id === 'pond') return st.set({ dialog: 'focus', focusPlace: id }); if (id === 'field' && g) return st.say(fieldText(field(g), E.closedDays(g.season))); if (id === 'well' && g) return st.say(g.season.jobs[3]?.credit ? 'The well feeds the channel to your field.' : 'The well gets dug on day 3.'); if (LINES[id]) st.say(LINES[id]);
   };
@@ -134,7 +135,7 @@ export function App() {
   }, [toggle]);
   useEffect(() => { document.documentElement.dataset.theme = settings.theme; }, [settings.theme]);
 
-  const photo = async () => { const b = await world.current?.capture(); if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${(g?.farmName ?? 'farm').replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-day-${g?.season.day ?? 1}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  const photo = async () => { const b = await world.current?.capture(); if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${(g?.farmerName || 'growlist').replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-day-${g?.season.day ?? 1}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   const play = view === 'home' && g;
   return (
     <div className={`app view-${view} ${load === 'none' ? 'flat' : ''}`} style={{ '--ph': 0 } as CSSProperties}>
@@ -143,7 +144,7 @@ export function App() {
       {load === 'none' && view !== 'intro' && <p className="noworld" role="status">3D graphics aren’t available in this browser, so the farm is hidden. Your list and season still work.</p>}
 
       {view === 'intro' && <Intro ready={load !== 'loading'} start={(on) => { s.setSettings({ sound: on }); if (on) sound.enable(true); s.set({ view: 'setup', draftLook: { ...DEFAULT_LOOK } }); }} />}
-      {view === 'setup' && <Setup onLook={setSetupLook} onPose={(p) => world.current?.setPose(p)} />}
+      {view === 'setup' && <Setup onLook={setSetupLook} onPose={(p) => world.current?.setPose(p)} onDemo={(x) => { setDemo(x); if (x || demo) world.current?.taskDone(0, !!x, false, 'task'); }} />}
       {play && !s.draftLook && <><Hud g={g} zoom={(d) => world.current?.zoom(d)} /><Planner g={g} hands={hands} /></>}
       {hover && play && <div className="hover" style={{ left: hover.x, top: hover.y }}>{hover.label}</div>}
       {view === 'walk' && g && <WalkHud spot={spot} lamp={spot?.id === 'lamp' ? lamps[spot.index!] : undefined} use={() => world.current?.interact()} stick={(x, y) => { if (world.current) world.current.stick = { x, y }; }} />}
@@ -151,7 +152,7 @@ export function App() {
       {view === 'focus' && s.focus && g && <FocusHud g={g} run={s.focus} amb={amb} setAmb={setAmb} toggle={toggle} />}
       {view === 'closing' && load === 'ready' && <button className="btn skip" onClick={() => world.current?.skip()}>Skip</button>}
       {view === 'result' && g && s.report && <Result g={g} rep={s.report} next={seeSeason} photo={photo} />}
-      {view === 'over' && g && <Over g={g} next={(goal, steps) => { s.next(goal, steps); setTimeout(() => void world.current?.nextMorning(wsRef.current), 0); }} photo={photo} />}
+      {view === 'over' && g && <Over g={g} next={(goals) => { s.next(goals); setTimeout(() => void world.current?.nextMorning(wsRef.current), 0); }} photo={photo} />}
       {g && <Dialogs g={g} startFocus={startFocus} world={world} />}
 
       <div className="said" aria-live="polite">{s.said && <p>{s.said}</p>}</div>
