@@ -11,7 +11,7 @@ import { G, leafMaterial, solidMaterial, swayDepth } from './glsl';
 import { buildFlowers, buildGrass, buildGround, buildLand, buildPond, buildScenery, paintGround, uFoot } from './island';
 import { BANYAN, BELL, FIELD, FLOOR, HORSES, HOUSE, KOLAM, KOLAM_R, LAND, NURSERY, POND, RX, RZ, SHED, TULASI, WELL, groundY, inField, walkable } from './map';
 import { Post, type Quality } from './post';
-import { DEFAULT_LOOK, Human, PAATTI, animCattle, animDog, animHen, makeCattle, makeDog, makeHen, makePeacock, makePlough, type Beast, type Pose, type Tool } from './rigs';
+import { DEFAULT_LOOK, Human, PAATTI, animCattle, animDog, animHen, makeCattle, makeDog, makeHen, makePeacock, makePlough, villager, type Beast, type Pose, type Tool } from './rigs';
 import { KEYS, Sky, SkyState, type KeyName } from './sky';
 
 export type Mode = 'intro' | 'home' | 'walk' | 'focus' | 'photo' | 'look' | 'scene';
@@ -171,7 +171,7 @@ export class World {
   private key(k: keyof SceneParams, to: number, d: number, f?: (v: number) => void) { const a = this.cur[k]; this.hold.add(k); return this.tween(d, (t) => { this.cur[k] = lerp(a, to, t); f?.(this.cur[k]); }).then(() => { this.cur[k] = to; this.hold.delete(k); }); }
   private villagers(n: number) {
     const R = rng(91);
-    while (this.crowd.length < n) { const i = this.crowd.length; const h = new Human({ skin: Math.floor(R() * 4), hair: [2, 0, 5, 3, 4, 1][i % 6], hairColour: i % 4 === 3 ? 3 : 0, outfit: [1, 3, 0, 2, 0, 1][i % 6], outfitColour: [1, 5, 2, 6, 4, 3][i % 6], extra: [0, 2, 0, 0, 0, 1][i % 6] }); h.root.visible = false; this.scene.add(h.root); this.crowd.push({ h, path: [], speed: 3 }); }
+    while (this.crowd.length < n) { const i = this.crowd.length; const h = new Human(villager(i, R())); h.root.visible = false; this.scene.add(h.root); this.crowd.push({ h, path: [], speed: 3 }); }
     return this.crowd.slice(0, n);
   }
   private parkTeam() { this.team.position.set(SHED[0], 0, SHED[1] + 0.7); this.team.rotation.y = 0.12; this.owned.plough && (this.owned.plough.visible = false); this.teamWalk = 0; }

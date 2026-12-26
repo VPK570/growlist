@@ -1,12 +1,13 @@
 import { addDays } from './dates';
 import { refresh, RULES } from './engine';
+import { migrateLook } from './look';
 import type { GameState, Look, Season } from './types';
 
 type Any = Record<string, any>;
 const LISTS = ['tasks', 'habits', 'ledger', 'owned', 'kolams', 'focus', 'past', 'badges', 'weekGoals'];
 
 /** The one place where a saved farmer passes through, for every save of every version. */
-const openLook = (look: unknown): Look => look as Look;
+const openLook = (look: unknown): Look => migrateLook(look);
 
 function readable(x: Any | null | undefined): x is Any {
   return !!x && typeof x === 'object' && (x.v === 1 || x.v === 2) && !!x.season && typeof x.season.day === 'number' && typeof x.season.n === 'number'

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { balance, carryChoices, closedDays, dayTally, isHabitDone, listDay, newGame, resultOf, settle, toggleTask } from './engine';
 import v1 from './fixtures/v1.json';
+import { migrateLook } from './look';
 import { migrate, openBackup, openStored } from './save';
 
 /** Written by the version 1 engine: whole contents of `growlist.v1`. */
@@ -15,7 +16,8 @@ describe('saves from before the update', () => {
     // Points only go up: tasks already ticked today are paid under the new rules.
     expect(g!.ledger.slice(0, old.ledger.length)).toEqual(old.ledger);
     expect(balance(g!)).toBeGreaterThanOrEqual(sum(old));
-    for (const k of ['farmName', 'look', 'owned', 'bags', 'habits', 'kolams', 'focus', 'badges', 'past', 'weekGoals'] as const) expect(g![k]).toEqual(old[k]);
+    for (const k of ['farmName', 'owned', 'bags', 'habits', 'kolams', 'focus', 'badges', 'past', 'weekGoals'] as const) expect(g![k]).toEqual(old[k]);
+    expect(g!.look).toEqual(migrateLook(old.look));
     expect(g!.season.results).toEqual(old.season.results);
     expect(g!.season.jobs).toEqual(old.season.jobs);
     expect(g!.season).toMatchObject({ day: old.season.day, status: old.season.status });

@@ -11,7 +11,8 @@ export interface PartOpts {
   grad?: [number, number];
   /** Random brightness per face. */
   jitter?: number;
-  bone?: number;
+  /** The bone to follow. 3.25 means a quarter of the way from bone 3 to bone 4, for parts that bend. */
+  bone?: number | ((p: THREE.Vector3) => number);
 }
 
 const tmpC = new THREE.Color();
@@ -65,7 +66,7 @@ export class Batch {
       const c = typeof paint === 'function' ? paint(vp, vn) : tmpC.set(paint);
       let b = face;
       if (o.grad) b *= o.grad[0] + (o.grad[1] - o.grad[0]) * ((ly - y0) / Math.max(1e-5, y1 - y0));
-      this.put(vp, vn, c.r * b, c.g * b, c.b * b, typeof o.sway === 'function' ? o.sway(vp) : o.sway ?? 0, o.glow ?? 0, o.bone ?? 0);
+      this.put(vp, vn, c.r * b, c.g * b, c.b * b, typeof o.sway === 'function' ? o.sway(vp) : o.sway ?? 0, o.glow ?? 0, typeof o.bone === 'function' ? o.bone(vp) : o.bone ?? 0);
     }
     return this;
   }
@@ -96,7 +97,7 @@ export class Batch {
     g.setAttribute('aGlow', new THREE.BufferAttribute(glow, 1));
     if (skinned) {
       const si = new Uint8Array(N * 4), sw = new Uint8Array(N * 4);
-      for (let i = 0; i < N; i++) { si[i * 4] = d[i * 12 + 11]; sw[i * 4] = 255; }
+      for (let i = 0; i < N; i++) { const b = d[i * 12 + 11], k = Math.floor(b), w = Math.round((b - k) * 255); si[i * 4] = k; sw[i * 4] = 255 - w; if (w) { si[i * 4 + 1] = k + 1; sw[i * 4 + 1] = w; } }
       g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
       g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true));
     }
