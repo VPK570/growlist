@@ -4,22 +4,22 @@ import * as E from './engine/engine';
 import { openBackup, openStored } from './engine/save';
 import type { CloseReport } from './engine/engine';
 import { fieldAfter } from './engine/params';
-import type { GameState, GoalDraft, Look, ShopId } from './engine/types';
+import type { GameState, GoalDraft, Look, ShopId, PlotId } from './engine/types';
 import type { Quality } from './world/post';
 import { finishRun, holdsDay, isOver, minutesDone, newRun, openRun, reopen, spanText, type FocusRun, type PlaceId } from './engine/focus';
 import { sound } from './audio/audio';
 
 export interface Settings {
   sound: boolean; volume: number; music: number;
-  sky: 'tasks' | 'clock'; quality: 'auto' | Quality; motion: 'system' | 'full' | 'reduced'; theme: 'dark' | 'light';
+  quality: 'auto' | Quality; motion: 'system' | 'full' | 'reduced'; theme: 'dark' | 'light';
   /** Notifications while the site is open. Off until the person turns them on. */
   reminders?: boolean;
 }
-const DEFAULTS: Settings = { sound: false, volume: 0.8, music: 0.7, sky: 'tasks', quality: 'auto', motion: 'system', theme: 'dark' };
+const DEFAULTS: Settings = { sound: false, volume: 0.8, music: 0.7, quality: 'auto', motion: 'system', theme: 'dark' };
 
 export type View = 'intro' | 'setup' | 'home' | 'place' | 'focus' | 'photo' | 'closing' | 'result' | 'over';
-export type Tab = 'today' | 'habits' | 'goals' | 'farm' | 'kolams';
-export type Dialog = null | 'settings' | 'checkin' | 'focus' | 'help' | 'away' | 'goaldone' | 'pause';
+export type Tab = 'today' | 'habits' | 'goals' | 'kolams';
+export type Dialog = null | 'settings' | 'checkin' | 'focus' | 'help' | 'away' | 'goaldone' | 'pause' | 'farm' | 'shop';
 /** What the person has chosen so far, on the way to a focus session. */
 export interface FocusDraft { label: string; taskId?: string; minutes: number; place?: PlaceId }
 export interface Toast { id: string; text: string; undo?: () => void }
@@ -34,7 +34,7 @@ interface State {
   addTask: (title: string, o?: { goalId?: string; stepId?: string }) => void; linkTask: (id: string, goalId?: string) => void; toggle: (id: string) => { done: boolean } | null; editTask: (id: string, title: string) => void; removeTask: (id: string) => void;
   addHabit: (title: string, goal: boolean) => void; toggleHabit: (id: string) => { done: boolean } | null; editHabit: (id: string, p: { title?: string; goal?: boolean }) => void; removeHabit: (id: string) => void;
   toggleStep: (id: string) => void; addStep: (goalId: string, title: string) => void; addGoal: (d: GoalDraft) => void; editGoal: (id: string, title: string) => void; removeGoal: (id: string) => void; nameFarmer: (name: string) => void; removeStep: (id: string) => void; stepToday: (id: string) => void;
-  setWeekGoal: (title: string) => void; toggleWeekGoal: (week: number) => void; planRest: (on: boolean) => void; buy: (id: ShopId) => boolean;
+  setWeekGoal: (title: string) => void; toggleWeekGoal: (week: number) => void; planRest: (on: boolean) => void; buy: (id: ShopId, plot?: PlotId) => boolean;
   settleAway: () => void; pause: (days: number, reason: string) => boolean; endPause: () => void; carry: (yes: boolean) => void; next: (goals: GoalDraft[]) => void; startFocus: (d: FocusDraft & { place: PlaceId }) => void; setRun: (r: FocusRun) => void; finishFocus: () => void; leaveFocus: () => void;
   toast: (text: string, undo?: () => void) => void; say: (text: string) => void;
 }
@@ -43,7 +43,10 @@ const KEY = 'growlist.v1';
 /** The save as it was before it was moved to version 3, kept in case anything went wrong with it. */
 const OLD = `${KEY}.before-v3`;
 const raw = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
-const first = openStored(raw, today()); const settings = { ...DEFAULTS, ...(first.settings as Partial<Settings>) };
+const first = openStored(raw, today());
+/** The sky always follows the clock now, so the old choice is dropped from saved settings. */
+const openSettings = ({ sky: _sky, ...saved }: Record<string, unknown>): Settings => ({ ...DEFAULTS, ...(saved as Partial<Settings>) });
+const settings = openSettings(first.settings);
 /** The running focus session has its own key, so a reload or another tab can find it and backups leave it out. */
 const RUN = `${KEY}.focus`;
 const storedRun = (): FocusRun | null => { try { return openRun(localStorage.getItem(RUN)); } catch { return null; } };
@@ -92,7 +95,7 @@ export const useStore = create<State>()((set, get) => {
     setWeekGoal: (title) => game((g) => { const w = E.weekOf(g.season.day); const x = g.weekGoals.find((y) => y.week === w); if (x) x.title = title.trim(); else g.weekGoals.push({ week: w, title: title.trim(), done: false }); }),
     toggleWeekGoal: (week) => game((g) => { const x = g.weekGoals.find((y) => y.week === week); if (x) x.done = !x.done; }),
     planRest: (on) => game((g) => { g.season.restPlanned = on; }),
-    buy: (id) => { const g = get().game; if (!g) return false; const n = E.buy(g, id); if (n === g) return false; set({ game: n }); return true; },
+    buy: (id, plot) => { const g = get().game; if (!g) return false; const n = E.buy(g, id, Date.now(), plot); if (n === g) return false; set({ game: n }); return true; },
 
     settleAway: () => {
       const { game: g, view } = get(); if (!g || view === 'closing' || view === 'result') return;
@@ -152,7 +155,7 @@ if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
   if (e.key === RUN) { const s = useStore.getState(); if (s.view !== 'focus') return; const r = openRun(e.newValue); run = r; if (r) s.setRun(r); else { s.set({ focus: null }); s.leaveFocus(); } return; }
   if (e.key !== KEY || !e.newValue || e.newValue === saved) return; const d = openStored(e.newValue, today()); if (d.broken) return; saved = e.newValue; const { view, game } = useStore.getState(); const g = d.game;
   const v: View = !g ? 'intro' : g.season.status !== 'growing' ? (view === 'closing' || view === 'result' ? view : 'over') : !game || game.season.status !== 'growing' ? 'home' : view;
-  useStore.setState({ game: g, settings: { ...DEFAULTS, ...(d.settings as Partial<Settings>) }, view: v, ...(v !== view ? { dialog: null, preview: null, report: null, focus: null, draftLook: null } : {}) });
+  useStore.setState({ game: g, settings: openSettings(d.settings), view: v, ...(v !== view ? { dialog: null, preview: null, report: null, focus: null, draftLook: null } : {}) });
 });
 export type { FocusRun, PlaceId };
 /** The field after `day` days, with today's job as far as it has got. */

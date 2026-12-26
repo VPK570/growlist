@@ -60,7 +60,7 @@ export class Human {
     for (const [s, k] of [[1, 'L'], [-1, 'R']] as const) { r.bone_('arm' + k, [s * 0.3, 1.06, 0], 'torso'); r.bone_('fore' + k, [s * 0.42, 0.84, 0], 'arm' + k); r.bone_('leg' + k, [s * 0.15, 0.6, 0], 'hips'); }
     const skin = SKINS[l.skin].hex; const hem = this.clothes(r, l, skin, hang); this.head(r, l, skin, hang);
     const { mesh, b } = r.rig();
-    this.mesh = mesh; this.b = b; this.hips0 = b.hips.position.y; this.body.hem = hem; const b0 = l.clothes.bottom.id; this.wrapped = b0 === 'saree' || b0 === 'halfSaree'; this.stride = b0 === 'halfSaree' ? 0.65 : 0.5; this.root.add(mesh);
+    this.mesh = mesh; this.b = b; this.hips0 = b.hips.position.y; this.body.hem = hem; const b0 = l.clothes.bottom.id; this.wrapped = b0 === 'saree' || b0 === 'halfSaree' || b0 === 'silkSaree' || b0 === 'silkSkirt'; this.stride = b0 === 'halfSaree' || b0 === 'silkSkirt' ? 0.65 : 0.5; this.root.add(mesh);
     this.chains = chains.map((c) => new Chain(c, Array.from({ length: c.n }, (_, i) => b[c.name + i])));
     b.foreR.add(this.hand); this.hand.position.set(-0.055, -0.26, 0.02);
     if (!Object.keys(this.tools).length) this.makeTools();
@@ -82,7 +82,7 @@ export class Human {
   private clothes(r: RigBuilder, l: Look, skin: string, hang: (c: ChainSpec) => ChainSpec) {
     const { top, bottom } = l.clothes, on = (x: ExtraId) => l.extras.includes(x);
     const dye = (hex: string) => { const c = new THREE.Color(hex); return { c, deep: c.clone().multiplyScalar(0.66), pale: c.clone().lerp(WHITE, 0.5) }; };
-    const T = dye(CLOTH[top.colour].hex), B = dye(CLOTH[bottom.colour].hex), goldTrim = bottom.colour === 'gold' ? new THREE.Color('#b3263a') : GOLD, blouse = top.id === 'blouse';
+    const T = dye(CLOTH[top.colour].hex), B = dye(CLOTH[bottom.colour].hex), goldTrim = bottom.colour === 'gold' ? new THREE.Color('#b3263a') : GOLD, blouse = top.id === 'blouse', jubba = top.id === 'jubba', silk = bottom.id === 'silkSaree', draped = silk || bottom.id === 'saree' || bottom.id === 'halfSaree';
     // legs and feet
     for (const [s, k] of [[1, 'L'], [-1, 'R']] as const) {
       r.p('leg' + k, cap(0.1, 0.36, 5, 12), skin, { at: [s * 0.15, 0.32, 0] });
@@ -94,21 +94,28 @@ export class Human {
     r.p('torso', lathe([[0.001, 0.58], [0.25, 0.6], [0.29, 0.72], [0.29, 0.88], [0.25, 1.04], ...(blouse ? [[0.222, 1.08]] as [number, number][] : [[0.17, 1.15], [0.12, 1.185]] as [number, number][])], 22), T.c, { grad: [0.86, 1.06], s: oval });
     if (blouse) { r.p('torso', lathe([[0.215, 1.07], [0.17, 1.15], [0.1, 1.2], [0.001, 1.2]], 22), skin, { s: oval }); r.p('torso', torus(0.224, 0.013, 6.3, 6, 26), top.colour === 'gold' ? '#b3263a' : GOLD, { at: [0, 1.08, 0], rot: [Math.PI / 2, 0, 0], s: [1.06, 0.86, 1] }); }
     r.p('torso', cyl(0.095, 0.11, 0.14, 12), skin, { at: [0, 1.2, 0] });
-    if (!blouse) r.p('torso', lathe([[0.3, 0.9], [0.312, 0.78], [0.338, 0.66], [0.325, 0.655], [0.29, 0.74]], 24), T.c, { grad: [0.82, 1], s: [1.06, 1, 0.92] });
+    if (!blouse && bottom.id !== 'silkSkirt') r.p('torso', lathe([[0.3, 0.9], [0.312, 0.78], [0.338, 0.66], [0.325, 0.655], [0.29, 0.74]], 24), T.c, { grad: [0.82, 1], s: [1.06, 1, 0.92] });
     if (top.id === 'shirt') {
       for (let i = 0; i < 4; i++) r.p('torso', sph(0.016, 6, 5), top.colour === 'white' ? '#b9a98a' : '#fff8ea', { at: [0, 0.76 + i * 0.09, along(TORSO, 0.76 + i * 0.09) * 0.86 + 0.018] });
       r.p('torso', rbox(0.05, 0.4, 0.02, 0.008), T.c, { at: [0, 0.9, 0.243], rot: [-0.04, 0, 0] }); r.p('torso', rbox(0.12, 0.11, 0.02, 0.008), T.deep, { at: [-0.13, 0.95, 0.217], rot: [-0.1, -0.42, 0] });
       for (const s of [-1, 1]) r.p('torso', rbox(0.14, 0.055, 0.05, 0.018), T.pale, { at: [s * 0.075, 1.155, 0.115], rot: [0.5, s * 0.5, s * -0.5] });
     }
+    if (jubba) {
+      r.p('torso', torus(0.122, 0.026, 6.3, 7, 22), T.deep, { at: [0, 1.175, 0.005], rot: [Math.PI / 2, 0, 0], s: [1.06, 0.95, 1.5] });
+      r.p('torso', rbox(0.062, 0.3, 0.02, 0.008), T.deep, { at: [0, 0.99, 0.235], rot: [-0.13, 0, 0] });
+      for (let i = 0; i < 4; i++) r.p('torso', sph(0.015, 7, 5), top.colour === 'gold' ? '#fff8ea' : GOLD, { at: [0, 0.88 + i * 0.075, along(TORSO, 0.88 + i * 0.075) * 0.86 + 0.026] });
+    }
     if (top.id === 'tshirt') { r.p('torso', torus(0.125, 0.022, 6.3, 6, 22), T.deep, { at: [0, 1.17, 0.005], rot: [Math.PI / 2, 0, 0], s: [1.06, 0.95, 1] }); r.p('torso', wrap([[-180, 0.9, 0.97], [-60, 0.9, 0.97], [60, 0.9, 0.97], [180, 0.9, 0.97]], 0.01, 28, 4), T.pale); }
     // arms, with everything worn on the wrist
     for (const [s, k] of [[1, 'L'], [-1, 'R']] as const) {
-      const long = top.id === 'shirt', len = long ? 0.21 : blouse ? 0.13 : 0.16, mid = 0.985 - len * 0.12, sl = (d: number): V3 => [s * (0.345 + Math.sin(0.5) * d), mid - Math.cos(0.5) * d, 0];
+      const long = top.id === 'shirt' || jubba, len = long ? 0.21 : blouse ? 0.13 : 0.16, mid = 0.985 - len * 0.12, sl = (d: number): V3 => [s * (0.345 + Math.sin(0.5) * d), mid - Math.cos(0.5) * d, 0];
       r.p('arm' + k, cap(0.108, len, 5, 12), T.c, { at: sl(0), rot: [0, 0, s * 0.5] });
       r.group(sl(len / 2 + 0.02), [0, 0, s * 0.5], 1, () => r.p('arm' + k, torus(blouse ? 0.103 : 0.106, long ? 0.02 : 0.014, 6.3, 6, 16), blouse ? (top.colour === 'gold' ? '#b3263a' : GOLD) : T.deep, { rot: [Math.PI / 2, 0, 0] }));
       r.p('arm' + k, cap(0.08, 0.15, 5, 10), skin, { at: [s * 0.395, 0.88, 0], rot: [0, 0, s * 0.45] });
       r.p('fore' + k, cap(0.078, 0.2, 5, 10), skin, { at: [s * 0.45, 0.74, 0], rot: [0, 0, s * 0.18] });
       r.p('fore' + k, sph(0.108, 14, 10), skin, { at: [s * 0.475, 0.6, 0], s: [0.9, 1.05, 1] }); r.p('fore' + k, sph(0.045, 8, 6), skin, { at: [s * 0.42, 0.63, 0.085] });
+      if (jubba) { r.p('fore' + k, cyl(0.096, 0.098, 0.14, 14), T.c, { at: [s * 0.433, 0.815, 0], rot: [0, 0, s * 0.18] }); r.p('fore' + k, torus(0.095, 0.012, 6.3, 6, 16), T.deep, { at: [s * 0.446, 0.748, 0], rot: [Math.PI / 2, s * 0.18, 0] }); }
+      if (on('kaappu') && s === -1) { r.p('foreR', torus(0.1, 0.021, 6.3, 9, 28), '#b4bec9', { at: [-0.456, 0.712, 0], rot: [Math.PI / 2, -0.18, 0] }); for (const q of [-1, 1]) r.p('foreR', sph(0.028, 10, 8), '#d3dae2', { at: [-0.457 + q * 0.03, 0.712, 0.1] }); }
       const strap = on('watch') && s === 1;
       if (on('bangles') && !strap) for (let i = 0; i < 3; i++) r.p('fore' + k, torus(0.083, 0.014, 6.3, 6, 14), i % 2 ? '#d42a4a' : GOLD, { at: [s * (0.462 - i * 0.004), 0.685 + i * 0.03, 0], rot: [Math.PI / 2, 0, 0] });
       if (strap) { r.p('foreL', cyl(0.088, 0.09, 0.05, 16), '#3a2a22', { at: [0.459, 0.7, 0], rot: [0, 0, 0.18] }); r.p('foreL', cyl(0.056, 0.056, 0.03, 16), GOLD, { at: [0.548, 0.684, 0.012], rot: [0, 0, Math.PI / 2 + 0.18] }); r.p('foreL', cyl(0.043, 0.043, 0.036, 14), '#fdfaf0', { at: [0.549, 0.684, 0.012], rot: [0, 0, Math.PI / 2 + 0.18] }); r.p('foreL', box(0.004, 0.03, 0.008), '#2a1c18', { at: [0.568, 0.69, 0.012], rot: [0, 0, 0.18] }); }
@@ -123,6 +130,18 @@ export class Human {
     const rows = (y0: number, edges: number[], body: number): [number, number][] => { const y = [y0, ...edges.map((e) => y0 + e)], last = y[y.length - 1]; for (let i = 1; i <= body; i++) y.push(last + ((0.8 - last) * i) / body); return y.map((q) => [q, (0.8 - q) / (0.8 - y0)]); };
     const cloth = B.c;
     let hem = 0.32;
+    if (bottom.id === 'silkVeshti') {
+      const band = (j: number) => (j === 1 || j === 3 ? goldTrim : j === 2 ? B.c.clone().lerp(goldTrim, 0.45) : cloth);
+      tube(0.27, 0.32, 0.12, 5, rows(0.12, [0.015, 0.075, 0.095, 0.115], 6), band);
+      // the loose end, with its own gold edges
+      r.p('skirt', grid(8, 9, (u, v) => { const t = [1, 0.98, 0.89, 0.86, 0.83, 0.65, 0.45, 0.28, 0.13, 0][Math.round(v * 9)], a = Math.min(u, 1 - u) < 0.01 ? -0.01 : 0.03; return [0.05 + (u - 0.5) * (0.15 + t * 0.03), 0.79 - 0.67 * t, reach(0.27, 0.32, t) * 0.9 * (1 + 0.05 * t * Math.sin(0.8)) + a + Math.sin(u * 19) * 0.006]; }), cells(8, 9, (i, j) => (i === 0 || i === 7 ? goldTrim : band(j))), { grad: [0.94, 1.03] });
+    }
+    if (bottom.id === 'silkSkirt') {
+      // a long pleated skirt: no drape, a deep gold border and a gold waistband
+      hem = 0.46; const dark = B.c.clone().multiplyScalar(0.78);
+      tube(0.315, hem, 0.08, 14, rows(0.08, [0.02, 0.12, 0.14, 0.16], 6), (j, i) => (j === 1 || j === 3 ? goldTrim : j === 0 || j === 2 ? B.deep : i % 3 === 0 ? dark : cloth));
+      r.p('torso', torus(0.3, 0.034, 6.3, 8, 30), goldTrim, { at: [0, 0.79, 0], rot: [Math.PI / 2, 0, 0], s: [1.09, 0.95, 1] }); r.p('torso', sph(0.036, 10, 8), RED, { at: [0, 0.79, 0.318], s: [1.1, 1, 0.6] });
+    }
     if (bottom.id === 'veshti') {
       tube(0.27, 0.315, 0.12, 5, rows(0.12, [0.02, 0.06, 0.075], 6), (j) => (j === 1 ? goldTrim : j === 2 ? B.deep : cloth));
       // the loose end, folded down the front
@@ -132,24 +151,44 @@ r.p('skirt', grid(8, 8, (u, v) => { const t = [1, 0.97, 0.91, 0.89, 0.7, 0.5, 0.
       const line = B.c.clone().lerp(WHITE, 0.72), dark = B.c.clone().multiplyScalar(bottom.colour === 'white' ? 0.72 : 0.5);
       tube(0.275, 0.325, 0.17, 4, rows(0.17, [], 9), (j, i) => (i % 5 === 0 || j % 3 === 1 ? (i % 5 === 0 && j % 3 === 1 ? line : dark) : i % 5 === 3 ? line : cloth));
     }
-    if (bottom.id === 'saree' || bottom.id === 'halfSaree') {
+    if (draped) {
       const half = bottom.id === 'halfSaree', over = half ? B.c.clone().lerp(WHITE, bottom.colour === 'white' ? 0 : 0.42) : cloth, foldTo = half ? over.clone().multiplyScalar(0.92) : bottom.colour === 'white' ? B.c.clone().multiplyScalar(0.86) : B.c.clone().lerp(WHITE, 0.32);
       hem = half ? 0.43 : 0.35;
       if (half) tube(0.315, hem, 0.1, 10, rows(0.1, [0.02, 0.1, 0.115, 0.135], 6), (j, i) => (j === 1 || j === 3 ? goldTrim : j === 0 || j === 2 ? B.deep : i % 4 === 0 ? B.c.clone().multiplyScalar(0.88) : cloth));
       else {
-        tube(0.315, hem, 0.07, 8, rows(0.07, [0.02, 0.09, 0.105], 6), (j) => (j === 1 ? goldTrim : j === 2 ? B.deep : cloth));
+        if (silk) tube(0.315, hem, 0.07, 8, rows(0.07, [0.02, 0.1, 0.12, 0.15], 11), (j, i) => (j === 1 || j === 3 ? goldTrim : j === 2 ? B.deep : j > 4 && j % 3 === 0 && (i + (j % 2) * 2) % 4 === 0 ? goldTrim : cloth));
+        else tube(0.315, hem, 0.07, 8, rows(0.07, [0.02, 0.09, 0.105], 6), (j) => (j === 1 ? goldTrim : j === 2 ? B.deep : cloth));
         // the pleats, tucked in at the waist and opening like a fan
         r.p('skirt', grid(14, 7, (u, v) => { const t = v < 0.02 ? 0 : v, x = (u - 0.5) * (0.17 + 0.15 * (1 - t)), y = 0.075 + 0.7 * t, a = Math.min(1, Math.min(u, 1 - u) * 14); return [x - 0.03, y, reach(0.315, hem, 1 - t) * 0.9 + a * 0.024 + (Math.round(u * 14) % 2) * 0.02 * a]; }), cells(14, 7, (i, j) => (j === 0 ? goldTrim : i % 2 ? foldTo : cloth)));
       }
       r.p('skirt', torus(0.314, 0.018, 6.3, 6, 28), half ? goldTrim : B.deep, { at: [0, 0.78, 0], rot: [Math.PI / 2, 0, 0], s: [1, 0.9, 1] });
       // across the chest and over the left shoulder
-      r.p('torso', wrap([[-128, 0.68, 0.74], [-85, 0.68, 0.83], [-45, 0.69, 0.95], [-5, 0.73, 1.05], [30, 0.84, 1.12], [62, 0.98, 1.165], [95, 1.045, 1.18], [128, 1.0, 1.165], [150, 0.95, 1.13], [172, 0.92, 1.1]], 0.026, 30, 10, half ? 3 : 4), cells(30, 10, (_, j) => (j === 8 || j === 1 ? goldTrim : j % 3 === 2 ? foldTo : over)));
+      r.p('torso', wrap([[-128, 0.68, 0.74], [-85, 0.68, 0.83], [-45, 0.69, 0.95], [-5, 0.73, 1.05], [30, 0.84, 1.12], [62, 0.98, 1.165], [95, 1.045, 1.18], [128, 1.0, 1.165], [150, 0.95, 1.13], [172, 0.92, 1.1]], 0.026, 30, 10, half ? 3 : 4), cells(30, 10, (i, j) => (j === 8 || j === 1 || (silk && (j === 7 || (j === 4 && i % 4 === 1))) ? goldTrim : j % 3 === 2 && !silk ? foldTo : over)));
       const n = half ? 3 : 4, seg = half ? 0.2 : 0.18, c = hang({ name: 'pallu', on: 'torso', at: [0.12, 1.09, -0.2], n, seg, side: -1, r: 0.04, turn: -0.38 }), len = n * seg, k = 14;
-      r.hang(c, strip(len, (v) => 0.135 + v * 0.05, () => 0.016, 0.7, 16, k, 5), cells(16, k, (i, j) => (j >= k - 3 && j < k - 1 ? (j === k - 3 ? B.deep : goldTrim) : i === 0 || i === 7 || i === 8 || i === 15 ? goldTrim : over)), { at: c.at });
+      r.hang(c, strip(len, (v) => 0.135 + v * 0.05, () => 0.016, 0.7, 16, k, 5), cells(16, k, (i, j) => (silk && j >= k - 6 && j < k - 1 ? (j === k - 3 || (j === k - 5 && i % 2) ? B.deep : goldTrim) : j >= k - 3 && j < k - 1 ? (j === k - 3 ? B.deep : goldTrim) : i === 0 || i === 7 || i === 8 || i === 15 ? goldTrim : over)), { at: c.at });
+    }
+    if (jubba && !draped) {
+      // the long tail, hanging outside the lower garment and split at the sides
+      const out = (t: number) => 0.352 + t * 0.055, tail = (a: number, v: number): V3 => { const q = out(1 - v) + Math.sin(a * 6) * 0.006 * (1 - v); return [Math.sin(a) * q, 0.41 + v * 0.42, Math.cos(a) * q * 0.92]; };
+      for (const f of [0, Math.PI]) for (const inside of [false, true]) { const g = grid(20, 6, (u, v) => { const p = tail(f + (u - 0.5) * (Math.PI - 0.1 * (1 - v)), v); return inside ? [p[0] * 0.965, p[1], p[2] * 0.965] : p; }); r.p('skirt', inside ? flipped(g) : g, cells(20, 6, (_, j) => (inside || j === 0 ? T.deep : T.c))); }
+      // closes the gap to the waist when sitting spreads the tail
+      r.p('skirt', lathe([[0.2, 0.875], [0.3, 0.858], [0.352, 0.83]].reverse() as [number, number][], 26), T.c, { s: [1, 1, 0.92] });
+      r.p('torso', lathe([[0.3, 0.9], [0.318, 0.8], [0.352, 0.74], [0.34, 0.735], [0.29, 0.8]], 26), T.c, { s: [1.02, 1, 0.94] });
+    }
+    // on a chest covered by a saree the chain lies over the cloth
+    const lie = (a: number, y: number, lift: number): V3 => { const q = along(TORSO, y) + lift + (draped ? 0.03 : jubba || top.id === 'shirt' ? 0.012 : 0); return [Math.sin(a) * q * 1.06, y, Math.cos(a) * q * 0.86]; };
+    if (on('goldChain')) {
+      const line = Array.from({ length: 17 }, (_, i) => { const u = i / 8 - 1, y = 1.155 - 0.245 * (1 - Math.abs(u) ** 2.4), q = along(TORSO, y) * 1.06; return lie(Math.asin(Math.min(1, (0.185 * Math.abs(u) ** 0.8) / q)) * Math.sign(u), y, 0.024); });
+      r.p('torso', limb(line, () => 0.0125, 48, 6), GOLD); const [x, y, z] = line[8]; r.p('torso', cyl(0.042, 0.042, 0.02, 16), GOLD, { at: [x, y - 0.045, z + 0.006], rot: [Math.PI / 2, 0, 0] }); r.p('torso', sph(0.018, 8, 6), RED, { at: [x, y - 0.045, z + 0.018], s: [1, 1, 0.6] });
+    }
+    if (on('templeNecklace')) {
+      for (let i = 0; i < 25; i++) { const u = i / 12 - 1, p = lie(u * 1.7, 1.12 - 0.13 * Math.sqrt(1 - u * u), 0.03); r.p('torso', sph(i % 2 ? 0.026 : 0.02, 8, 6), i % 2 ? GOLD : RED, { at: p }); }
+      for (let i = 0; i < 9; i++) { const u = (i - 4) / 5.2, p = lie(u * 1.25, 0.95 - 0.02 * (1 - u * u) + u * u * 0.09, 0.034); r.p('torso', sph(0.029, 9, 7), GOLD, { at: p, s: [0.8, 1.25, 0.7] }); }
+      const [, , z] = lie(0, 0.88, 0.04); r.p('torso', cyl(0.066, 0.066, 0.022, 20), GOLD, { at: [0, 0.885, z], rot: [Math.PI / 2 - 0.05, 0, 0] }); r.p('torso', sph(0.034, 12, 9), RED, { at: [0, 0.885, z + 0.012], s: [1, 1, 0.5] }); for (let i = -1; i < 2; i++) r.p('torso', sph(0.014, 7, 6), '#fffdf2', { at: [i * 0.036, 0.812 + Math.abs(i) * 0.012, z + 0.004] });
     }
     if (on('towel')) {
       // On the right shoulder when a saree already covers the left.
-      const s = bottom.id === 'saree' || bottom.id === 'halfSaree' ? -1 : 1, w = new THREE.Color('#fdf9ee'), x = s * 0.185;
+      const s = draped ? -1 : 1, w = new THREE.Color('#fdf9ee'), x = s * 0.185;
       for (const lift of [0.014, -0.012]) { const g = grid(6, 10, (u, v) => { const a = v * Math.PI, q = Math.min(u, 1 - u) < 0.01 ? 0 : lift; return [x + (u - 0.5) * 0.17, 1.02 + Math.sin(a) * (0.15 + q), Math.cos(a) * (0.262 + q)]; }); r.p('torso', lift > 0 ? g : flipped(g), w); }
       for (const side of [1, -1] as const) { const c = hang({ name: side > 0 ? 'towelF' : 'towelB', on: 'torso', at: [x, 1.03, side * 0.262], n: 3, seg: 0.13, side, r: 0.03, turn: side * 0.4 }); r.hang(c, strip(0.39, () => 0.085, () => 0.014, 0, 12, 12), cells(12, 12, (_, j) => (j === 9 ? RED : j === 7 ? GREEN : w)), { at: c.at }); }
     }
@@ -199,6 +238,13 @@ r.p('skirt', grid(8, 8, (u, v) => { const t = [1, 0.97, 0.91, 0.89, 0.7, 0.5, 0.
       const x = s * 0.56, y = hy - 0.15;
       if (on('smallEarrings')) { r.p('head', sph(0.03, 10, 8), GOLD, { at: [x, y, 0.02] }); r.p('head', sph(0.014, 7, 6), RED, { at: [x + s * 0.024, y, 0.026] }); }
       if (on('jhumka')) { r.p('head', sph(0.032, 10, 8), GOLD, { at: [x, y, 0.02] }); r.p('head', sph(0.015, 7, 6), RED, { at: [x + s * 0.026, y, 0.026] }); r.p('head', lathe([[0.001, 0.075], [0.03, 0.068], [0.05, 0.04], [0.058, 0.006], [0.05, 0], [0.001, 0.012]], 14), GOLD, { at: [x + s * 0.012, y - 0.115, 0.02] }); for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; r.p('head', sph(0.0125, 6, 5), i % 2 ? '#fffdf2' : RED, { at: [x + s * 0.012 + Math.cos(a) * 0.047, y - 0.126, 0.02 + Math.sin(a) * 0.047] }); } }
+    }
+
+    if (on('nethiChutti')) {
+      // over the parting, so it follows the shape of the hair
+      const lift = l.hair === 'curly' ? 0.71 : l.hair === 'sidePart' ? 0.63 : l.hair === 'slicked' || l.hair === 'longTied' ? 0.6 : 0.565, line = [0.5, 0.66, 0.84, 1.04, 1.26, 1.5].map((a) => { const q = a < 0.6 && l.hair !== 'curly' ? Math.min(lift, 0.57) : lift; return [0, hy + 0.015 + Math.sin(a) * q * 0.99, Math.cos(a) * q - 0.004] as V3; });
+      for (let i = 0; i < 20; i++) { const u = (i / 19) * 5, k = Math.min(4, Math.floor(u)), f = u - k; r.p('head', sph(0.0165, 7, 6), GOLD, { at: [0, line[k][1] + (line[k + 1][1] - line[k][1]) * f, line[k][2] + (line[k + 1][2] - line[k][2]) * f] }); }
+      face(0, 0.4, () => { const z = R * 1.035 + (l.hair === 'curly' ? 0.1 : 0); r.p('head', sph(0.052, 16, 12), GOLD, { at: [0, 0.01, z], s: [1, 1.05, 0.34] }); r.p('head', sph(0.027, 12, 8), RED, { at: [0, 0.012, z + 0.014], s: [1, 1, 0.45] }); r.p('head', sph(0.018, 9, 7), '#fffdf2', { at: [0, -0.056, z - 0.002] }); });
     }
 
     this.hair(r, l, hair, face, hang);

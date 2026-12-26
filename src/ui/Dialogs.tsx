@@ -30,7 +30,7 @@ export function Dialogs({ g, world }: { g: GameState; world: RefObject<World | n
 
 function Farmer({ g, look, world }: { g: GameState; look: Look; world: RefObject<World | null> }) {
   const s = useStore(); const [name, setName] = useState(g.farmerName ?? '');
-  return <form className="sheet" onSubmit={(e) => { e.preventDefault(); s.set({ game: { ...g, look, ...(name.trim() || g.farmerName !== undefined ? { farmerName: name.trim() } : {}) }, draftLook: null }); }}><div className="sheet-body"><h1>Your farmer</h1><label className="field">Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={32} autoComplete="off" /></label><Looks look={look} set={(l) => { s.set({ draftLook: l }); world.current?.setLookNow(l); }} /></div><footer className="row"><button className="btn main big">Save</button><button type="button" className="btn big" onClick={() => s.set({ draftLook: null })}>Cancel</button></footer></form>;
+  return <form className="sheet" onSubmit={(e) => { e.preventDefault(); s.set({ game: { ...g, look, ...(name.trim() || g.farmerName !== undefined ? { farmerName: name.trim() } : {}) }, draftLook: null }); }}><div className="sheet-body"><h1>Your farmer</h1><label className="field">Name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={32} autoComplete="off" /></label><Looks owned={g.owned} look={look} set={(l) => { s.set({ draftLook: l }); world.current?.setLookNow(l); }} /></div><footer className="row"><button className="btn main big">Save</button><button type="button" className="btn big" onClick={() => s.set({ draftLook: null })}>Cancel</button></footer></form>;
 }
 
 function GoalDone({ g, close }: { g: GameState; close: () => void }) {
@@ -71,10 +71,9 @@ function SettingsBox({ g, close }: { g: GameState; close: () => void }) {
       <p className="hint">Each day closes by itself at midnight. To pause the farm, use the button beside your lives.</p>
       <Reminders />
       <h3>The world</h3>
-      <Pick label="The sky follows" value={x.sky} set={(v) => set({ sky: v })} options={[['tasks', 'My progress today'], ['clock', 'The real time']]} />
       <Pick label="Graphics" value={x.quality} set={(v) => set({ quality: v })} options={[['auto', 'Automatic'], ['full', 'Full'], ['balanced', 'Balanced'], ['light', 'Light']]} />
       <Pick label="Motion" value={x.motion} set={(v) => set({ motion: v })} options={[['system', 'Same as my device'], ['full', 'Full'], ['reduced', 'Reduced']]} />
-      <Pick label="Planner colour" value={x.theme} set={(v) => set({ theme: v })} options={[['dark', 'Dark'], ['light', 'Light']]} />
+      <Pick label="Theme" value={x.theme} set={(v) => set({ theme: v })} options={[['dark', 'Dark'], ['light', 'Light']]} />
       <div className="row"><button className="btn" onClick={() => { close(); s.set({ draftLook: { ...g.look }, view: 'home', preview: null }); }}>Change my farmer</button><button className="btn" onClick={() => s.set({ dialog: 'help' })}>How it works</button></div>
       <h3>Your data</h3><p className="hint">Everything is saved in this browser only. Download a backup to move it or keep it safe.</p>
       <div className="row"><button className="btn" onClick={save}>Download backup</button><Restore label="Open a backup" load={(f) => { const ok = s.load(f); if (ok) s.toast('Backup opened.'); return ok; }} /></div>
@@ -83,7 +82,7 @@ function SettingsBox({ g, close }: { g: GameState; close: () => void }) {
   );
 }
 
-const ATTACK = { pests: 'With no fertilizer, pests got into a few patches of the crop. Pesticide in the Farm tab clears them.', flood: 'All 7 lives are used, and a flood took the crop.' };
+const ATTACK = { pests: 'With no fertilizer, pests got into a few patches of the crop. Pesticide from the shop clears them.', flood: 'All 7 lives are used, and a flood took the crop.' };
 /** Shown when a season ends. */
 export function Result({ g, rep, next, photo }: { g: GameState; rep: CloseReport; next: () => void; photo: () => void }) {
   useEffect(() => { document.getElementById('next-day')?.focus(); }, []);

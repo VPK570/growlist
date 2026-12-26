@@ -9,11 +9,11 @@ import { sound } from '../audio/audio';
 import { Icon, plural } from './bits';
 
 export function Hud({ g, zoom }: { g: GameState; zoom: (d: number) => void }) {
-  const s = useStore(); const se = g.season; const farm = () => s.set({ tab: 'farm', open: true }), paused = isPaused(se, today());
+  const s = useStore(); const se = g.season; const farm = () => s.set({ dialog: 'farm' }), paused = isPaused(se, today());
   return (
     <>
       <div className="stats-bar">
-        <button onClick={farm} aria-label={`${balance(g)} points. Open the farm tab.`} title="Points"><Icon n="coin" />{balance(g)}</button>
+        <button onClick={farm} aria-label={`${balance(g)} points. Open the farm window.`} title="Points"><Icon n="coin" />{balance(g)}</button>
         <button onClick={farm} aria-label={`${se.lives} of ${RULES.lives} lives`} title="Lives"><span className="live"><Icon n="ear" s={20} /></span>{se.lives}</button>
         <button className={`pause-btn ${paused ? 'on' : ''}`} onClick={() => s.set({ dialog: 'pause' })} aria-label={paused ? 'The farm is paused. See more, or come back.' : 'Pause the farm'} title={paused ? 'Paused' : 'Pause the farm'}><Icon n={paused ? 'play' : 'pause'} s={20} />{paused && <span>Paused</span>}</button>
         <button onClick={farm} aria-label={plural(g.bags, 'fertilizer bag')} title="Fertilizer bags"><Icon n="bag" />{g.bags}</button>
@@ -23,8 +23,9 @@ export function Hud({ g, zoom }: { g: GameState; zoom: (d: number) => void }) {
         <button onClick={() => s.set({ dialog: 'settings' })} aria-label="Settings"><Icon n="gear" /></button>
       </div>
       <div className="rail">
-        <button onClick={() => s.set({ dialog: 'focus' })}><Icon n="focus" s={24} /><span>Focus</span></button>
-        <button className="needs-world" onClick={() => s.set({ view: 'photo', preview: null })}><Icon n="camera" s={24} /><span>Photo</span></button>
+        <button onClick={() => s.set({ dialog: 'focus' })} aria-label="Focus"><Icon n="focus" s={24} /><span>Focus</span></button>
+        <button className="shop-open" onClick={() => s.set({ dialog: 'shop' })} aria-label="Shop"><Icon n="shop" s={24} /><span>Shop</span></button>
+        <button className="needs-world" onClick={() => s.set({ view: 'photo', preview: null })} aria-label="Photo"><Icon n="camera" s={24} /><span>Photo</span></button>
         <button className="z needs-world" onClick={() => zoom(1)} aria-label="Zoom in"><Icon n="plus" /></button>
         <button className="z needs-world" onClick={() => zoom(-1)} aria-label="Zoom out"><Icon n="minus" /></button>
       </div>

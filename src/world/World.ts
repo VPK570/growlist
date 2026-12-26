@@ -3,24 +3,24 @@ import type { CloseReport } from '../engine/engine';
 import { jobFor } from '../engine/plan';
 import { EMPTY, jobParam, type SceneParams } from '../engine/params';
 import { rng } from '../engine/kolam';
-import type { CropDay, Look, ShopId } from '../engine/types';
+import type { CropDay, Look, Planting, PlotId, ShopId } from '../engine/types';
 import { Air, Bursts } from './effects';
 import { Farm, Kolam3D, Lamps, buildLanterns, bundPos, lanePos, shadow, trapAt } from './field';
 import { Batch, box, cyl, lathe, limb, rbox, sph } from './geo';
 import { G, leafMaterial, solidMaterial, swayDepth } from './glsl';
-import { buildFlowers, buildGrass, buildGround, buildLand, buildPond, buildScenery, paintGround, uFoot } from './island';
+import { buildFlowers, buildGrass, buildGround, buildLand, buildPlants, buildPond, buildScenery, paintGround, uFoot } from './island';
 import { buildDesk } from './desk';
 import { placeOf, placesOn, type Place, type PlaceId } from './places';
-import { BANYAN, BELL, FIELD, FLOOR, HORSES, HOUSE, KOLAM, KOLAM_R, LAND, NURSERY, POND, RX, RZ, SHED, TULASI, WELL, groundY, inField, walkable } from './map';
+import { BANYAN, BELL, FIELD, FLOOR, HORSES, HOUSE, KOLAM, KOLAM_R, LAND, NURSERY, PLOTS_AT, POND, RX, RZ, SHED, TULASI, WELL, groundY, inField, walkable } from './map';
 import { Post, type Quality } from './post';
 import { DEFAULT_LOOK, Human, PAATTI, animCattle, animDog, animHen, makeCattle, makeDog, makeHen, makePeacock, makePlough, villager, type Beast, type Pose, type Tool } from './rigs';
-import { KEYS, Sky, SkyState, type KeyName } from './sky';
+import { KEYS, Sky, SkyState, skyAt, type KeyName } from './sky';
 
 export type { PlaceId } from './places';
 export type Mode = 'intro' | 'home' | 'map' | 'focus' | 'photo' | 'look' | 'scene';
 export interface WorldState {
-  params: SceneParams; frac: number; seed: number; lamps: boolean[]; look: Look; owned: ShopId[]; blooms: number;
-  coloured: boolean; clockSky: boolean; reduce: boolean; quality: Quality;
+  params: SceneParams; frac: number; seed: number; lamps: boolean[]; look: Look; owned: ShopId[]; plants: Planting[]; blooms: number;
+  coloured: boolean; reduce: boolean; quality: Quality;
   /** Today's farm job, for the work that follows a ticked task. */
   job?: CropDay;
   /** The focus timer is paused or finished, so the farmer rests. */
@@ -46,6 +46,7 @@ export class World {
   private cur: SceneParams = { ...EMPTY }; private goal: SceneParams = { ...EMPTY }; private hold = new Set<keyof SceneParams>(); private shown: SceneParams | null = null; private working: { job: CropDay; left: number; puff: number } | null = null; private rate = 2.4;
   private st!: WorldState; mode: Mode = 'intro'; private time = 0; private last = 0;
   me: Actor; private paatti: Human; private team = new THREE.Group(); private bulls: Beast[] = []; private teamWalk = 0; private hens: { b: Beast; to: THREE.Vector3; wait: number }[] = []; private dog: Beast; private peacock: ReturnType<typeof makePeacock>; private cow: Beast; private calf: Beast; private crowd: Actor[] = [];
+  private planted = new THREE.Group(); private replant: (s: WorldState) => void = () => {};
   private fanAmt = 0; private bell = new THREE.Group(); private bellV = 0; private bellA = 0;
   private owned: Record<string, THREE.Object3D> = {}; private flowers: ReturnType<typeof buildFlowers>; private swing = new THREE.Group(); private bloomNow = 0; private landRise = 0;
   // camera
@@ -78,6 +79,7 @@ export class World {
     // things that are bought
     const land = new THREE.Group(), l1 = new Batch(), l2 = new Batch(); buildLand(l1, l2); add(l1, solid, land); add(l2, leaf, land); land.add(buildGrass(paint, 4200, true)); land.visible = false; this.scene.add(land); this.owned.land = land;
     const lan = add(buildLanterns(), solid); lan.visible = false; this.owned.lanterns = lan;
+    this.scene.add(this.planted); this.replant = (s) => { for (const x of this.planted.children) (x as THREE.Mesh).geometry.dispose(); this.planted.clear(); if (!s.plants.length) return; const b = new Batch(), l = new Batch(); buildPlants(b, l, s.plants, s.quality === 'light'); add(b, solid, this.planted); if (l.count) add(l, leaf, this.planted); };
     this.buildSwing(solid); this.owned.swing = this.swing; this.buildBell(solid);
 
     this.desk = add(buildDesk(), solid); this.lap = add(buildDesk(true), solid); this.desk.visible = this.lap.visible = false;
@@ -135,6 +137,7 @@ export class World {
     this.lamps.pos.forEach((p, i) => this.lampPicks[i].position.copy(p).setY(0.3)); this.lampPicks.forEach((m, i) => (m.visible = i < this.lamps.n));
     for (const k of ['hens', 'dog', 'peacock', 'lanterns', 'swing', 'cattle']) this.owned[k].visible = s.owned.includes(k as ShopId);
     for (const m of this.picks) { const k = ({ dog: 'dog', peacock: 'peacock', cow: 'cattle' } as Record<string, ShopId>)[m.userData.id]; if (k) m.visible = s.owned.includes(k); }
+    if (!prev || (prev.quality === 'light') !== (s.quality === 'light') || JSON.stringify(prev.plants) !== JSON.stringify(s.plants)) this.replant(s);
     if (s.owned.includes('land') && !this.owned.land.visible) { this.owned.land.visible = true; this.landRise = first || snap ? 1 : 0; if (!first && !snap) this.showLand(); }
     if (!prev || prev.quality !== s.quality) { this.post.quality = s.quality; this.sky.sun.shadow.mapSize.setScalar(s.quality === 'full' ? 4096 : s.quality === 'balanced' ? 2048 : 1024); this.sky.sun.shadow.map?.dispose(); this.sky.sun.shadow.map = null; this.resize(); }
     if (first || snap || s.reduce) { if (this.mode !== 'scene' || first || snap) this.cur = { ...(this.shown ?? s.params) }; this.farm.flow = s.params.water > 0.2 ? 1 : 0; this.kolam.progress.value = s.frac; this.bloomNow = this.bloomTarget(); }
@@ -383,9 +386,10 @@ export class World {
     if (all) setTimeout(() => !this.dead && this.mode !== 'scene' && this.kolamDone(), 650);
   }
   fixed() { this.on.sfx?.('leaves'); for (let i = 0; i < 24; i++) this.burst.emit(0, [FIELD.x + (Math.random() - 0.5) * 13, 1.6, (Math.random() - 0.5) * 8], 6, { spread: 1, speed: 0.8, up: 0.4, life: 1.6, size: 1.2, cols: ['#e8f6d8', '#fff'], g: 0.2 }); }
-  bought(id: ShopId) {
-    const at: Partial<Record<ShopId, Shot>> = { hens: { t: [-6.6, 0.8, -4], az: 0.3, el: 0.24, dist: 10 }, dog: { t: [-7, 0.8, 3], az: 0.3, el: 0.2, dist: 9 }, peacock: { t: [-4.2, 1.2, 5.7], az: 0.45, el: 0.12, dist: 8.6 }, cattle: { t: [6, 1.2, -10], az: 0.35, el: 0.2, dist: 11 }, lanterns: { t: [-15, 2.6, 0.5], az: 0.75, el: 0.2, dist: 17 }, swing: { t: [BANYAN[0] + 3, 2.4, BANYAN[1] + 1], az: 0.8, el: 0.1, dist: 12 }, flowers: { t: [-6, 0.4, 5], az: 0.3, el: 0.36, dist: 17 } };
-    const s = at[id]; if (!s) return; this.fanAmt = id === 'peacock' ? 1.8 : this.fanAmt; const p = s.t as [number, number, number]; this.burst.emit(2, [p[0], p[1] + 2, p[2]], 50, { spread: 1.6, speed: 1.4, up: 1.8, life: 2.4, size: 0.18, cols: ['#ffc21a', '#ff8a1f', '#ff5a7a', '#fff4e0'], g: 1.6 }); void this.shot({ ...s, fov: 38, blur: 0.6 }, 1.5).then(() => this.wait(2.6)).then(() => { if (this.mode === 'home') void this.shot(HOME, 1.8); });
+  /** Looks at something from the shop, then goes back. A plant is found by its plot. */
+  bought(id: ShopId, plot?: PlotId) {
+    const at: Partial<Record<ShopId, Shot>> = { hens: { t: [-6.6, 0.8, -4], az: 0.3, el: 0.24, dist: 10 }, dog: { t: [-7, 0.8, 3], az: 0.3, el: 0.2, dist: 9 }, peacock: { t: [-4.2, 1.2, 5.7], az: 0.45, el: 0.12, dist: 8.6 }, cattle: { t: [6, 1.2, -10], az: 0.35, el: 0.2, dist: 11 }, lanterns: { t: [-15, 2.6, 0.5], az: 0.75, el: 0.2, dist: 17 }, swing: { t: [BANYAN[0] + 3, 2.4, BANYAN[1] + 1], az: 0.8, el: 0.1, dist: 12 }, flowers: { t: [-6, 0.4, 5], az: 0.3, el: 0.36, dist: 17 }, land: { t: [LAND.x - 5, 0, LAND.z], az: 0.55, el: 0.28, dist: 42 } };
+    const s: Shot | undefined = plot ? { t: [PLOTS_AT[plot][0], 0.9, PLOTS_AT[plot][1]], az: 0.35, el: 0.26, dist: 9 } : at[id]; if (!s) return; this.fanAmt = id === 'peacock' ? 1.8 : this.fanAmt; const p = s.t as [number, number, number]; this.burst.emit(2, [p[0], p[1] + 2, p[2]], 50, { spread: 1.6, speed: 1.4, up: 1.8, life: 2.4, size: 0.18, cols: ['#ffc21a', '#ff8a1f', '#ff5a7a', '#fff4e0'], g: 1.6 }); void this.shot({ ...s, fov: 38, blur: 0.6 }, 1.5).then(() => this.wait(2.6)).then(() => { if (this.mode === 'home') void this.shot(HOME, 1.8); });
   }
   private showLand() { void this.shot({ t: [LAND.x - 5, 0, LAND.z], az: 0.55, el: 0.28, dist: 42, fov: 38 }, 1.6); this.on.sfx?.('rise'); this.shake = 0.3; void this.tween(4.2, (k) => (this.landRise = k)).then(() => this.wait(1)).then(() => { this.landRise = 1; if (this.mode === 'home') void this.shot(HOME, 2); }); }
   ringBell() { this.bellV = 5; this.on.sfx?.('bell'); this.burst.emit(1, this.bell.position.clone().setY(this.bell.position.y - 0.7), 18, { speed: 1, up: 0.6, life: 1, size: 0.12, cols: ['#ffd27a'] }); }
@@ -442,8 +446,9 @@ export class World {
   }
 
   private skyTarget() {
-    const s = this.st, o = this.skyTmp; let f = s?.frac ?? 0.2; let night = 0; if (s?.clockSky && this.mode !== 'scene') { const h = new Date().getHours() + new Date().getMinutes() / 60; f = h < 6 ? 0 : h < 12 ? (h - 6) / 12 : h < 15 ? 0.5 : h < 18.5 ? 0.5 + (h - 15) / 7 : 1; night = h < 5 || h > 19.5 ? 1 : h > 18.5 ? h - 18.5 : h < 6 ? 6 - h : 0; }
-    if (this.mode === 'intro') f = 0.94; if (this.mode === 'look') f = 0.42; if (f < 0.5) o.set(KEYS.dawn, KEYS.noon, f * 2); else o.set(KEYS.noon, KEYS.dusk, Math.pow(f * 2 - 1, 1.3)); const mix = (k: KeyName, t: number) => { if (t > 0.001) o.lerp(new SkyState().set(KEYS[k], KEYS[k], 0), t); };
+    const o = this.skyTmp, d = new Date(), now = skyAt(d.getHours() + d.getMinutes() / 60); let f = now.day, night = now.night;
+    // The title is always one evening. Scenes light themselves from an evening sky, and the character screen keeps enough light to tell colours apart.
+    if (this.mode === 'intro' || this.mode === 'scene') { f = 0.94; night = 0; } if (this.mode === 'look') night = Math.min(night, 0.4); if (f < 0.5) o.set(KEYS.dawn, KEYS.noon, f * 2); else o.set(KEYS.noon, KEYS.dusk, Math.pow(f * 2 - 1, 1.3)); const mix = (k: KeyName, t: number) => { if (t > 0.001) o.lerp(new SkyState().set(KEYS[k], KEYS[k], 0), t); };
     mix('night', Math.max(night, this.focusNight && this.mode === 'focus' ? 1 : 0)); mix('storm', Math.max(this.cur.flood * 0.8, this.mode === 'focus' && this.focusRain ? 0.62 : 0)); if (this.skyOver) mix(this.skyOver.key, this.skyOver.k); return o;
   }
 

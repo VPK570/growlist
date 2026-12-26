@@ -3,9 +3,10 @@ import { kolam, strandSpans } from '../engine/kolam';
 
 const I: Record<string, ReactNode> = {
   ear: <><path d="M12 22V9" /><path d="M12 9c0-3 1.4-5 1.4-6.8C10.5 3 10.6 6 12 9ZM12 13c-3.2 0-4.7-1.7-5-4.4 2.9 0 4.6 1.5 5 4.400ZM12 13c3.2 0 4.7-1.7 5-4.4-2.9 0-4.6 1.5-5 4.400ZM12 17.500c-3.2 0-4.7-1.7-5-4.4 2.9 0 4.6 1.5 5 4.400ZM12 17.500c3.2 0 4.7-1.7 5-4.4-2.9 0-4.6 1.5-5 4.400Z" fill="currentColor" stroke="none" /></>,
-  coin: <><circle cx="12" cy="12" r="8.5" fill="currentColor" stroke="none" /><path d="M12 7.500v9M9 10.200c1.8-1.3 4.2-1.3 6 0M9 13.800c1.8 1.3 4.2 1.3 6 0" stroke="var(--cut, #10271d)" strokeWidth="1.5" /></>,
+  coin: <><circle cx="12" cy="12" r="8.5" fill="currentColor" stroke="none" /><path d="M12 7.500v9M9 10.200c1.8-1.3 4.2-1.3 6 0M9 13.800c1.8 1.3 4.2 1.3 6 0" stroke="var(--cut)" strokeWidth="1.5" /></>,
   moon: <path d="M19.5 14.200A8 8 0 0 1 9.8 4.500a8 8 0 1 0 9.7 9.700Z" fill="currentColor" stroke="none" />,
   bag: <><path d="M7.5 8.500h9l2 9.300c.3 1.8-1 3.2-2.7 3.200H8.200c-1.7 0-3-1.4-2.7-3.200Z" fill="currentColor" stroke="none" /><path d="M8.5 8.5 7.2 4.200c1.6.9 3 .9 4.8 0 1.8.9 3.2.9 4.8 0l-1.3 4.3" /></>,
+  shop: <><path d="M4 10h16l-1.700 9.200a1.500 1.500 0 0 1-1.500 1.300H7.200a1.500 1.500 0 0 1-1.500-1.300Z" fill="currentColor" stroke="none" /><path d="M7.500 10 10.500 4M16.500 10 13.500 4" /></>,
   lamp: <><path d="M3.5 14h17c-.6 3.6-3.9 5.5-8.5 5.500S4.1 17.6 3.5 14Z" fill="currentColor" stroke="none" /><path d="M12 12c-1.9-1.5-1.7-3.7 0-6.5 1.7 2.8 1.9 5 0 6.500Z" fill="currentColor" stroke="none" /></>,
   on: <><path d="M4 9.500v5h3.500L12 18.500v-13L7.5 9.500Z" fill="currentColor" stroke="none" /><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11" /></>,
   off: <><path d="M4 9.500v5h3.500L12 18.500v-13L7.5 9.500Z" fill="currentColor" stroke="none" /><path d="m16 9.5 5 5M21 9.500l-5 5" /></>,
@@ -30,8 +31,13 @@ export function KolamArt({ seed, progress = 1, size, dots = true, className = ''
 }
 
 export function Dialog({ title, onClose, children, className = '' }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
-  const ref = useRef<HTMLDialogElement>(null); const id = useId();
-  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
+  const ref = useRef<HTMLDialogElement>(null); const id = useId(); const opener = useRef(document.activeElement);
+  // React takes the dialog off the page before it can close, so the browser would lose the way back to the button that opened it.
+  useEffect(() => {
+    const d = ref.current!, usable = (e: Element | null) => e instanceof HTMLElement && e.isConnected && e !== document.body && !d.contains(e) ? e : null;
+    const back = usable(opener.current) ?? usable(document.activeElement); if (!d.open) d.showModal();
+    return () => { d.close(); const a = document.activeElement; if (!a || a === document.body || d.contains(a)) usable(back)?.focus({ preventScroll: true }); };
+  }, []);
   return (
     <dialog ref={ref} className={`dialog ${className}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }} onMouseDown={(e) => { if (e.target === ref.current) onClose(); }}>
       <div className="dialog-in">

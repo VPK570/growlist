@@ -7,7 +7,9 @@ import { field, lampsOf, useStore } from './store';
 import { QUIET, sound, type Mix } from './audio/audio';
 import type { World, WorldState, Mode } from './world/World';
 import type { Quality } from './world/post';
-import type { ShopId } from './engine/types';
+import { putOn, wornBy } from './engine/look';
+import { plantsOf } from './engine/shop';
+import type { PlotId, ShopId } from './engine/types';
 import { Planner, type Hands } from './ui/Planner';
 import { FocusHud, PlacePicker } from './ui/Focus';
 import { Hud, PhotoHud } from './ui/Hud';
@@ -16,6 +18,8 @@ import { withCaption } from './photo';
 import { useReminders } from './reminders';
 import { DEFAULT_LOOK, Intro, Over, Setup } from './ui/Setup';
 import { Dialogs, Result } from './ui/Dialogs';
+import { FarmWindow } from './ui/FarmWindow';
+import { Shop } from './ui/Shop';
 import { KolamArt } from './ui/bits';
 
 /** The farm behind the title: one evening before harvest. */
@@ -50,7 +54,7 @@ export function App() {
   const lamps = g ? lampsOf(g) : []; const tally = g ? E.dayTally(g) : null;
   const ws: WorldState = {
     params: g ? (view === 'closing' ? field(g, Math.min(E.closedDays(g.season), 30) - 1) : field(g)) : view === 'setup' ? (demo ? fieldAfter(FRESH, 0, demo) : EMPTY) : DEMO, frac: tally ? tally.kolam.frac : view === 'intro' ? 1 : 0, seed: g ? E.kolamSeed(g.season.n, E.listDay(g.season)) : 1048, lamps: g ? lamps.map((l) => l.done) : view === 'setup' && demo !== null ? [demo > 0] : [true, true, true, true, true], look: s.draftLook ?? g?.look ?? DEFAULT_LOOK,
-    owned: g?.owned ?? [], blooms: g?.focus.length ?? 0, coloured: !!g && E.owns(g, 'colours'), clockSky: settings.sky === 'clock' && view !== 'intro', reduce, quality, job: g ? jobFor(g.season.day) : demo !== null ? jobFor(1) : undefined, resting: !!s.focus && (s.focus.paused || !!s.focus.done),
+    owned: g?.owned ?? [], plants: g ? plantsOf(g) : [], blooms: g?.focus.length ?? 0, coloured: !!g && E.owns(g, 'colours'), reduce, quality, job: g ? jobFor(g.season.day) : demo !== null ? jobFor(1) : undefined, resting: !!s.focus && (s.focus.paused || !!s.focus.done),
   };
   const wsRef = useRef(ws); wsRef.current = ws;
 
@@ -113,14 +117,19 @@ export function App() {
     if (view !== 'closing' || load === 'loading') return; let gone = false; const st = useStore.getState(); const done = () => { if (!gone) st.set({ view: 'result' }); };
     if (load === 'none' || !world.current || !st.report || !st.game) { done(); return; } st.set({ said: '' }); void world.current.playClose(st.report, field(st.game)).then(done); return () => { gone = true; };
   }, [view, load]);
-  const buy = useCallback((id: ShopId) => { const st = useStore.getState(); if (!st.buy(id)) return; sound.play('coin'); if (id === 'pesticide') world.current?.fixed(); else if (id !== 'land') setTimeout(() => world.current?.bought(id), 60); if (id === 'farmhand') st.toast('The farmhand finished yesterday’s job.'); else if (id === 'fertilizer') st.toast('One fertilizer bag added.'); if (innerWidth < 760 && !['farmhand', 'fertilizer'].includes(id)) st.set({ open: false }); }, []);
-  const hands: Hands = useMemo(() => ({ toggle, buy, click: () => sound.play('click') }), [toggle, buy]);
+  const buy = useCallback((id: ShopId, plot?: PlotId) => {
+    const st = useStore.getState(); if (!st.buy(id, plot)) return false; sound.play('coin'); if (id === 'pesticide') world.current?.fixed();
+    // The shop says what was bought itself. Its other goods are never sold outside it.
+    if (st.dialog !== 'shop') st.toast(id === 'farmhand' ? 'The farmhand finished yesterday’s job.' : id === 'pesticide' ? 'The pests are gone.' : 'One fertilizer bag added.'); return true;
+  }, []);
+  const see = useCallback((id: ShopId, plot?: PlotId) => { const st = useStore.getState(); if (wornBy(id) && st.game) st.set({ draftLook: putOn(st.game.look, id), view: 'home', preview: null }); else { if (innerWidth < 760) st.set({ open: false }); setTimeout(() => world.current?.bought(id, plot), 60); } }, []);
+  const hands: Hands = useMemo(() => ({ toggle, buy, see, click: () => sound.play('click') }), [toggle, buy, see]);
 
   const lampsRef = useRef(lamps); lampsRef.current = lamps;
   const pickRef = useRef<(id: string, i?: number) => void>(() => {});
   pickRef.current = (id, i) => {
     const st = useStore.getState(); if (!st.game) return; if (id === 'lamp') { const l = lampsRef.current[i!]; if (l) toggle(l.kind, l.id); return; }
-    if (id === 'paatti') return st.set({ dialog: 'checkin' }); if (id === 'house') return st.set({ view: 'home', tab: 'farm', open: true });
+    if (id === 'paatti') return st.set({ dialog: 'checkin' }); if (id === 'house') return st.set({ view: 'home', dialog: 'shop' });
     if (id === 'banyan' || id === 'pond') return st.set({ dialog: 'focus', focusPlace: id }); if (id === 'field' && g) return st.say(fieldText(field(g), E.closedDays(g.season))); if (id === 'well' && g) return st.say(g.season.jobs[3]?.credit ? 'The well feeds the channel to your field.' : 'The well gets dug on day 3.'); if (LINES[id]) st.say(LINES[id]);
   };
   useEffect(() => { if (!s.said) return; const t = setTimeout(() => s.set({ said: '' }), 5200); return () => clearTimeout(t); }, [s.said]);
@@ -158,6 +167,8 @@ export function App() {
       {view === 'result' && g && s.report && <Result g={g} rep={s.report} next={seeSeason} photo={photo} />}
       {view === 'over' && g && <Over g={g} next={(goals) => { s.next(goals); setTimeout(() => void world.current?.nextMorning(wsRef.current), 0); }} photo={photo} />}
       {g && <Dialogs g={g} world={world} />}
+      {g && s.dialog === 'farm' && <FarmWindow g={g} hands={hands} close={() => s.set({ dialog: null })} />}
+      {g && s.dialog === 'shop' && <Shop g={g} hands={hands} close={() => s.set({ dialog: null })} />}
 
       <div className="said" aria-live="polite">{s.said && <p>{s.said}</p>}</div>
       <div className="toasts" role="status">{s.toasts.map((t) => <div key={t.id} className="toast">{t.text}{t.undo && <button onClick={() => { t.undo!(); s.set({ toasts: s.toasts.filter((x) => x.id !== t.id) }); }}>Undo</button>}</div>)}</div>

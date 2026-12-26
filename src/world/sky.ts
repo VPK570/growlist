@@ -6,7 +6,7 @@ export interface SkyKey {
   lit: string; dark: string; elev: number; azim: number; exp: number; sat: number; night: number;
 }
 const K = (o: SkyKey) => o;
-/** The sky follows the day's tasks: pink morning, clear noon, orange evening. */
+/** The sky follows the clock: pink morning, clear noon, orange evening, moonlit night. */
 export const KEYS = {
   dawn: K({ top: '#5f86d8', mid: '#f0a9c0', low: '#ffd7b5', sun: '#ffb289', sunI: 3.5, amb: '#dccbf2', ground: '#b98f86', ambI: 2.0, lit: '#ffe0d2', dark: '#a884c6', elev: 15, azim: -58, exp: 1.04, sat: 1.06, night: 0.12 }),
   noon: K({ top: '#2f7fd6', mid: '#86c9f0', low: '#d8f0f4', sun: '#fff1d2', sunI: 4.0, amb: '#cfe6ff', ground: '#b5aa78', ambI: 1.9, lit: '#ffffff', dark: '#86b0dc', elev: 56, azim: -30, exp: 1.0, sat: 1.08, night: 0 }),
@@ -15,6 +15,13 @@ export const KEYS = {
   storm: K({ top: '#2b3540', mid: '#4d5a63', low: '#74807f', sun: '#b9c6cc', sunI: 1.1, amb: '#9aa9b2', ground: '#6d6a60', ambI: 1.8, lit: '#8b979c', dark: '#3e484f', elev: 50, azim: -20, exp: 0.95, sat: 0.78, night: 0.35 }),
 };
 export type KeyName = keyof typeof KEYS;
+
+/** Where the sky stands at an hour of the day, 0 to 24. `day` runs from dawn (0) through noon (0.5) to dusk (1). */
+export function skyAt(hour: number): { day: number; night: number } {
+  const day = hour < 6 ? 0 : hour < 12 ? (hour - 6) / 12 : hour < 15 ? 0.5 : hour < 18.5 ? 0.5 + (hour - 15) / 7 : 1;
+  const night = hour < 5 || hour > 19.5 ? 1 : hour > 18.5 ? hour - 18.5 : hour < 6 ? 6 - hour : 0;
+  return { day, night };
+}
 
 const cA = new THREE.Color(), cB = new THREE.Color();
 const mixC = (a: string, b: string, t: number, out: THREE.Color) => out.copy(cA.set(a)).lerp(cB.set(b), t);

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Batch, box, cap, cyl, dome, foliage, frond, ico, lathe, limb, rbox, rough, sph, torus, type V3 } from './geo';
 import { G, NOISE, SHARED, SKY, patch } from './glsl';
-import { BANYAN, BELL, FLOOR, FLOOR_R, HORSES, HOUSE, KOLAM, LAND, PALMS, PATHS, POND, RX, RZ, SHED, TULASI, WELL, groundY, hyp, inField, inHouse, inNursery, pathDist, pondDist, rim } from './map';
+import type { Planting } from '../engine/types';
+import { BANYAN, BELL, FLOOR, FLOOR_R, HORSES, HOUSE, KOLAM, LAND, PALMS, PATHS, PLOTS_AT, POND, RX, RZ, SHED, TULASI, WELL, groundY, hyp, inField, inHouse, inNursery, pathDist, pondDist, rim } from './map';
 import { rng } from '../engine/kolam';
 
 /** Top-down painting of the ground: grass washes, worn paths, swept courtyard. */
@@ -460,6 +461,36 @@ export function buildFlowers() {
   });
   mesh.castShadow = true; mesh.receiveShadow = true; mesh.count = 0; mesh.frustumCulled = false;
   return { mesh, spots };
+}
+
+/** Ornamental plants from the shop, all in the same two draw calls. `light` uses fewer leaves. */
+export function buildPlants(b: Batch, l: Batch, plants: readonly Planting[], light: boolean) {
+  const some = (n: number) => (light ? Math.round(n * 0.45) : n), leaf = light ? 1.4 : 1;
+  for (const { id, plot } of plants) {
+    const [x, z] = PLOTS_AT[plot], wet = id === 'waterLily' || id === 'reeds', y = wet ? -0.1 : groundY(x, z), turn = x * 3 + z;
+    if (id === 'croton') {
+      b.add(lathe([[0.001, 0], [0.24, 0], [0.36, 0.36], [0.4, 0.38], [0.4, 0.47], [0.34, 0.47], [0.001, 0.42]], 16), '#b5532f', { at: [x, y - 0.02, z], grad: [0.75, 1.1] }); b.add(torus(0.33, 0.02, 6.3, 5, 18), '#fff0d8', { at: [x, y + 0.28, z], rot: [Math.PI / 2, 0, 0] });
+      for (let i = 0; i < 4; i++) b.add(cyl(0.02, 0.03, 0.6, 5), '#6b4a2c', { at: [x + Math.cos(i * 1.6) * 0.09, y + 0.65, z + Math.sin(i * 1.6) * 0.09], rot: [Math.sin(i * 1.6) * 0.2, 0, -Math.cos(i * 1.6) * 0.2] });
+      const cols = ['#c5402c', '#e6a52e', '#4f8a33', '#8f2b3c', '#d9762b']; for (let i = 0; i < some(26); i++) l.group([x, y + 0.55 + (i % 5) * 0.12, z], [0, i * 2.4 + turn, 1.0 - (i % 5) * 0.08], 1, () => frond(l, 0.62, 0.35, 0.13 * leaf, 4, cols[i % 5], cols[(i * 2 + 1) % 5], 0.25));
+    } else if (id === 'hibiscus') {
+      for (let i = 0; i < 4; i++) b.add(limb([[x, y - 0.05, z], [x + Math.cos(i * 1.6) * 0.2, y + 0.4, z + Math.sin(i * 1.6) * 0.2], [x + Math.cos(i * 1.6) * 0.32, y + 0.8, z + Math.sin(i * 1.6) * 0.32]], (t) => 0.045 - t * 0.02, 4, 5), '#6b4a2c');
+      foliage(l, [x, y + 0.82, z], [0.68, 0.62, 0.68], some(340), 0.24 * leaf, ['#2f6f33', '#3f8a38', '#5a9e40'], { sway: 0.1 });
+      for (let i = 0; i < 11; i++) {
+        const a = i * 2.4 + turn, up = 0.15 + (i % 4) * 0.27, q = Math.cos(up);
+        b.group([x + Math.sin(a) * q * 0.72, y + 0.82 + Math.sin(up) * 0.68, z + Math.cos(a) * q * 0.72], [0, a, 0], 1, () => b.group([0, 0, 0], [-up, 0, 0], 1.15, () => {
+          for (let k = 0; k < 5; k++) b.add(sph(0.085, light ? 6 : 8, 5), k % 2 ? '#d9203c' : '#e8364a', { at: [Math.cos(k * 1.257) * 0.075, Math.sin(k * 1.257) * 0.075, 0], rot: [0, 0, k * 1.257], s: [1.15, 0.85, 0.28], sway: 0.1 });
+          b.add(cyl(0.01, 0.012, 0.15, 5), '#ffd257', { at: [0, 0, 0.08], rot: [Math.PI / 2, 0, 0], sway: 0.1 }); b.add(sph(0.022, 6, 5), '#ffc21a', { at: [0, 0, 0.15], sway: 0.1 });
+        }));
+      }
+    } else if (id === 'oleander') {
+      for (let i = 0; i < 6; i++) { const a = i * 1.05 + turn, X = x + Math.cos(a) * 0.34, Z = z + Math.sin(a) * 0.34, h = 1.5 + (i % 3) * 0.28; b.add(limb([[x + Math.cos(a) * 0.08, y - 0.05, z + Math.sin(a) * 0.08], [x + Math.cos(a) * 0.2, y + h * 0.5, z + Math.sin(a) * 0.2], [X, y + h, Z]], (t) => 0.035 - t * 0.015, 5, 5), '#7a6a4a', { sway: (p) => Math.max(0, p.y - y) * 0.06 }); foliage(l, [x + (X - x) * 0.85, y + h * 0.72, z + (Z - z) * 0.85], [0.26, h * 0.42, 0.26], some(110), 0.26 * leaf, ['#4a7f45', '#5f9650', '#3d6f3c'], { sway: 0.14 }); for (let k = 0; k < 7; k++) b.add(sph(0.068, 7, 5), k % 3 ? '#f07aa6' : '#ffc0d6', { at: [X + Math.cos(k * 0.9) * 0.12 * (k ? 1 : 0), y + h + 0.05 + (k % 2) * 0.06, Z + Math.sin(k * 0.9) * 0.12 * (k ? 1 : 0)], s: [1.2, 0.75, 1.2], sway: 0.14 }); }
+    } else if (id === 'waterLily') {
+      for (let i = 0; i < 6; i++) { const a = i * 1.05 + turn, q = i ? 0.52 : 0, r = 0.27 + (i % 3) * 0.05; b.add(new THREE.CircleGeometry(r, 14, 0.25, 5.8).rotateX(-Math.PI / 2), i % 2 ? '#3f7f45' : '#5c9b4c', { at: [x + Math.cos(a) * q, y + 0.055 + i * 0.002, z + Math.sin(a) * q * 0.75], rot: [0, a * 2, 0] }); }
+      for (let i = 0; i < 4; i++) { const a = i * 2.1 + turn, q = 0.14 + i * 0.1, X = x + Math.cos(a) * q, Z = z + Math.sin(a) * q * 0.75, h = 0.34 + (i % 2) * 0.12; b.add(cyl(0.014, 0.016, h, 5), '#4c7a3a', { at: [X, y + h / 2, Z] }); b.group([X, y + h, Z], [0, a, 0], 1.15, () => { for (let w = 0; w < 2; w++) for (let k = 0; k < 7; k++) { const t = k * 0.9 + w * 0.45; b.add(sph(0.1, 6, 5), w ? '#8fb2f5' : '#5a7fe0', { at: [Math.cos(t) * (0.1 - w * 0.035), 0.03 + w * 0.03, Math.sin(t) * (0.1 - w * 0.035)], rot: [0, -t, 0.6 + w * 0.4], s: [1.35, 0.26, 0.5] }); } b.add(sph(0.04, 7, 5), '#ffd257', { at: [0, 0.07, 0] }); }); }
+    } else {
+      for (let i = 0; i < some(34); i++) { const a = i * 2.4 + turn, q = 0.09 * Math.sqrt(i), X = x + Math.cos(a) * q, Z = z + Math.sin(a) * q * 0.7, h = 1.05 + ((i * 7) % 5) * 0.14, sway = (p: THREE.Vector3) => Math.max(0, p.y - y) * 0.16; b.add(limb([[X, y - 0.2, Z], [X + Math.cos(a) * 0.05, y + h * 0.6, Z + Math.sin(a) * 0.05], [X + Math.cos(a) * 0.17, y + h, Z + Math.sin(a) * 0.17]], (t) => 0.02 * leaf * (1 - t * 0.6), 4, 4), i % 3 ? '#5f9a3e' : '#86b34e', { sway }); if (i % 4 === 0) b.add(cap(0.045, 0.17, 4, 8), '#7a4a28', { at: [X + Math.cos(a) * 0.17, y + h + 0.06, Z + Math.sin(a) * 0.17], sway: h * 0.16 }); }
+    }
+  }
 }
 
 /** Lotus pond and the waterfall that spills from it over the edge of the island. */
