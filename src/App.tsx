@@ -43,7 +43,7 @@ export function App() {
 
   const lamps = g ? lampsOf(g) : []; const tally = g ? E.dayTally(g) : null;
   const ws: WorldState = {
-    params: g ? field(g) : view === 'setup' ? EMPTY : DEMO, frac: tally ? tally.frac : view === 'intro' ? 1 : 0, seed: g ? E.kolamSeed(g.season.n, g.season.day) : 1048, lamps: g ? lamps.map((l) => l.done) : [true, true, true, true, true], look: s.draftLook ?? g?.look ?? DEFAULT_LOOK,
+    params: g ? (view === 'closing' ? field(g, Math.min(E.closedDays(g.season), 30) - 1) : field(g)) : view === 'setup' ? EMPTY : DEMO, frac: tally ? tally.kolam.frac : view === 'intro' ? 1 : 0, seed: g ? E.kolamSeed(g.season.n, E.listDay(g.season)) : 1048, lamps: g ? lamps.map((l) => l.done) : [true, true, true, true, true], look: s.draftLook ?? g?.look ?? DEFAULT_LOOK,
     owned: g?.owned ?? [], blooms: g?.focus.length ?? 0, coloured: !!g && E.owns(g, 'colours'), clockSky: settings.sky === 'clock' && view !== 'intro', reduce, quality,
   };
   const wsRef = useRef(ws); wsRef.current = ws;
@@ -99,12 +99,16 @@ export function App() {
   // ---------- actions ----------
   const toggle = useCallback((kind: 'task' | 'habit', id: string) => {
     const st = useStore.getState(); if (!st.game || (st.view !== 'home' && st.view !== 'walk' && st.view !== 'focus')) return; const i = lampsOf(st.game).findIndex((l) => l.id === id); const r = kind === 'task' ? st.toggle(id) : st.toggleHabit(id); if (!r) return;
-    const after = useStore.getState().game!; const { total, done } = E.dayTally(after); const all = total > 0 && done === total; if (r.done) { sound.task(done - 1, all); if (all) st.say('Every loop is drawn. The day is complete.'); } else sound.play('undo'); if (i >= 0) world.current?.taskDone(i, r.done, all && r.done);
+    const after = useStore.getState().game!; const { total, done } = E.dayTally(after).kolam; const all = total > 0 && done === total; if (r.done) { sound.task(done - 1, all); if (all) st.say('Every loop is drawn. The kolam is complete.'); } else sound.play('undo'); if (i >= 0) world.current?.taskDone(i, r.done, all && r.done);
   }, []);
-  const morning = useCallback(async () => { const st = useStore.getState(); if (!st.game) return; const over = st.game.season.status !== 'growing'; st.set({ view: over ? 'over' : 'closing', tab: 'today' }); if (over) return; await world.current?.nextMorning(wsRef.current); useStore.getState().set({ view: 'home', report: null, open: true }); }, []);
-  const closeDay = useCallback(() => { const st = useStore.getState(); const rep = st.close(); if (!rep) return; st.set({ said: '' }); const w = world.current; if (!w) { st.set({ view: 'result' }); return; } void w.playClose(rep, field(useStore.getState().game!)).then(() => useStore.getState().set({ view: 'result' })); }, []);
-  const buy = useCallback((id: ShopId) => { const st = useStore.getState(); if (!st.buy(id)) return; sound.play('coin'); if (id === 'pesticide' || id === 'water') world.current?.fixed(id); else if (id !== 'land') setTimeout(() => world.current?.bought(id), 60); if (id === 'farmhand') st.toast('The farmhand finished yesterday’s job.'); else if (id === 'fertilizer') st.toast('One fertilizer bag added.'); if (innerWidth < 760 && !['farmhand', 'fertilizer'].includes(id)) st.set({ open: false }); }, []);
-  const hands: Hands = useMemo(() => ({ toggle, close: closeDay, buy, click: () => sound.play('click') }), [toggle, closeDay, buy]);
+  const seeSeason = useCallback(() => useStore.getState().set({ view: 'over', tab: 'today' }), []);
+  // The season ended at midnight: play its last night, now or as soon as the farm has loaded.
+  useEffect(() => {
+    if (view !== 'closing' || load === 'loading') return; let gone = false; const st = useStore.getState(); const done = () => { if (!gone) st.set({ view: 'result' }); };
+    if (load === 'none' || !world.current || !st.report || !st.game) { done(); return; } st.set({ said: '' }); void world.current.playClose(st.report, field(st.game)).then(done); return () => { gone = true; };
+  }, [view, load]);
+  const buy = useCallback((id: ShopId) => { const st = useStore.getState(); if (!st.buy(id)) return; sound.play('coin'); if (id === 'pesticide') world.current?.fixed(id); else if (id !== 'land') setTimeout(() => world.current?.bought(id), 60); if (id === 'farmhand') st.toast('The farmhand finished yesterday’s job.'); else if (id === 'fertilizer') st.toast('One fertilizer bag added.'); if (innerWidth < 760 && !['farmhand', 'fertilizer'].includes(id)) st.set({ open: false }); }, []);
+  const hands: Hands = useMemo(() => ({ toggle, buy, click: () => sound.play('click') }), [toggle, buy]);
   const startFocus = useCallback((p: PlaceId, minutes: number, label: string, taskId?: string) => { useStore.getState().set({ focus: { place: p, minutes, label, taskId, endsAt: Date.now() + minutes * 6e4, left: minutes * 6e4, paused: false }, view: 'focus', dialog: null }); sound.play('bell'); }, []);
 
   const lampsRef = useRef(lamps); lampsRef.current = lamps;
@@ -112,11 +116,11 @@ export function App() {
   pickRef.current = (id, i) => {
     const st = useStore.getState(); if (id === 'lamp') { const l = lampsRef.current[i!]; if (l) toggle(l.kind, l.id); return; }
     if (id.startsWith('focus:')) return st.set({ dialog: 'focus', focusPlace: id.slice(6) as PlaceId }); if (id === 'paatti') return st.set({ dialog: 'checkin' }); if (id === 'house') return st.set({ view: 'home', tab: 'farm', open: true });
-    if (id === 'banyan' || id === 'pond') return st.set({ dialog: 'focus', focusPlace: id }); if (id === 'field' && g) return st.say(fieldText(field(g), g.season.results.length)); if (id === 'well' && g) return st.say(g.season.jobs[3]?.credit ? 'The well feeds the channel to your field.' : 'The well gets dug on day 3.'); if (LINES[id]) st.say(LINES[id]);
+    if (id === 'banyan' || id === 'pond') return st.set({ dialog: 'focus', focusPlace: id }); if (id === 'field' && g) return st.say(fieldText(field(g), E.closedDays(g.season))); if (id === 'well' && g) return st.say(g.season.jobs[3]?.credit ? 'The well feeds the channel to your field.' : 'The well gets dug on day 3.'); if (LINES[id]) st.say(LINES[id]);
   };
   useEffect(() => { if (!s.said) return; const t = setTimeout(() => s.set({ said: '' }), 5200); return () => clearTimeout(t); }, [s.said]);
 
-  useEffect(() => { const f = () => useStore.getState().settleAway(); f(); const t = setInterval(f, 30000); document.addEventListener('visibilitychange', f); return () => { clearInterval(t); document.removeEventListener('visibilitychange', f); }; }, [settings.auto]);
+  useEffect(() => { const f = () => useStore.getState().settleAway(); f(); const t = setInterval(f, 30000); document.addEventListener('visibilitychange', f); return () => { clearInterval(t); document.removeEventListener('visibilitychange', f); }; }, [view]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -133,7 +137,7 @@ export function App() {
   const play = view === 'home' && g;
   return (
     <div className={`app view-${view} ${load === 'none' ? 'flat' : ''}`} style={{ '--ph': 0 } as CSSProperties}>
-      <canvas key={gen} ref={canvas} className={`world ${load === 'ready' ? 'in' : ''}`} aria-label={g ? `Your farm. ${fieldText(field(g), g.season.results.length)}` : 'A floating rice farm'} role="img" />
+      <canvas key={gen} ref={canvas} className={`world ${load === 'ready' ? 'in' : ''}`} aria-label={g ? `Your farm. ${fieldText(field(g), E.closedDays(g.season))}` : 'A floating rice farm'} role="img" />
       {load === 'loading' && <div className="loader" role="status"><KolamArt seed={1048} size={150} /><p>Waking the farm</p></div>}
       {load === 'none' && view !== 'intro' && <p className="noworld" role="status">3D graphics aren’t available in this browser, so the farm is hidden. Your list and season still work.</p>}
 
@@ -145,7 +149,7 @@ export function App() {
       {view === 'photo' && g && <PhotoHud take={photo} zoom={(d) => world.current?.zoom(d)} />}
       {view === 'focus' && s.focus && g && <FocusHud g={g} run={s.focus} amb={amb} setAmb={setAmb} toggle={toggle} />}
       {view === 'closing' && load === 'ready' && <button className="btn skip" onClick={() => world.current?.skip()}>Skip</button>}
-      {view === 'result' && g && s.report && <Result g={g} rep={s.report} next={morning} photo={photo} />}
+      {view === 'result' && g && s.report && <Result g={g} rep={s.report} next={seeSeason} photo={photo} />}
       {view === 'over' && g && <Over g={g} next={(goal, steps) => { s.next(goal, steps); setTimeout(() => void world.current?.nextMorning(wsRef.current), 0); }} photo={photo} />}
       {g && <Dialogs g={g} startFocus={startFocus} world={world} />}
 

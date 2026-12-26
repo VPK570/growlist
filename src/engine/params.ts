@@ -1,3 +1,4 @@
+import { closedDays } from './engine';
 import { SEASON_DAYS } from './plan';
 import type { Season } from './types';
 
@@ -25,7 +26,7 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
  * shown as if every job gets done, which is what the preview slider needs.
  */
 export function fieldAfter(season: Season, day: number): SceneParams {
-  const closed = season.results.length;
+  const closed = closedDays(season);
   const preview = day > closed;
   const c = (d: number) => (d > day ? 0 : d <= closed ? season.jobs[d]?.credit ?? 0 : season.status === 'growing' ? 1 : season.jobs[d]?.credit ?? 0);
   const part = (d: number) => c(d) === 0.5 && season.jobs[d]?.why === 'partial';
@@ -45,7 +46,7 @@ export function fieldAfter(season: Season, day: number): SceneParams {
   if (p.planted) p.sprouted *= p.planted < 1 ? 0.5 : 0.06;
   p.density = c(7) === 0.5 && !part(7) ? 0.68 : 1;
   p.bunds = c(4) ? mix(0.55, 1, c(4)) : 0;
-  if (n >= 15 && p.bunds) p.bunds = c(18) ? mix(0.8, 1, c(18)) : p.bunds * mix(1, 0.66, smooth(14, 19, n));
+  if (n >= 10 && p.bunds) p.bunds = c(13) ? mix(0.8, 1, c(13)) : p.bunds * mix(1, 0.66, smooth(9, 14, n));
   p.furrow = 1 - Math.max(c(5) * 0.55, c(6));
 
   // Water: full on a watering day, falling over the next two, gone when the field is drained
@@ -70,7 +71,7 @@ export function fieldAfter(season: Season, day: number): SceneParams {
     p.weeds = clamp(n < 15 ? Math.max(early, c(9) ? late : early) : Math.max(late, 0)) * (n >= 27 ? 0.5 : 1);
   }
   p.traps = c(16) ? 1 : 0;
-  p.scarecrow = c(24) ? 1 : 0;
+  p.scarecrow = c(21) ? 1 : 0;
   p.floor = c(29) ? 1 : 0;
   p.dull = clamp(missedWater * 0.16);
   if (day >= SEASON_DAYS && (preview || season.status === 'harvested')) {
@@ -79,7 +80,6 @@ export function fieldAfter(season: Season, day: number): SceneParams {
 
   if (!preview && day === closed) {
     p.pests = season.attacks.pests ? 1 : 0;
-    if (season.attacks.drought) { p.drought = 1; p.water = 0; p.wet = 0; p.dull = 1; }
     if (season.status === 'dead') { p.flood = 1; p.pests = 0; p.drought = 0; p.dull = 0.7; }
   }
   return p;
