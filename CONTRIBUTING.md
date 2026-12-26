@@ -1,6 +1,15 @@
 # Contributing
 
-Bug reports, ideas and pull requests are welcome. For anything big, open an issue first so we can agree on it before you spend time.
+Bug reports and ideas are welcome. If you want to work on something yourself, please ask first.
+
+## Ask before you start
+
+1. **Find an issue, or open one.** Every change needs an issue, even a small one.
+2. **Comment on it.** Say a little about who you are, why you'd like to work on it and how you plan to do it.
+3. **Wait for a yes.** Please don't start until @VPK570 has replied on the issue and confirmed that you can work on it.
+4. **Then open a pull request** and link the issue in it.
+
+Pull requests that were not confirmed on an issue first may be closed, even if the code is good. This saves you from spending time on something that can't be merged.
 
 ## Set up
 
@@ -30,4 +39,4 @@ Both also run on GitHub for every pull request.
 
 ## Where to start
 
-Look for issues labelled [good first issue](https://github.com/VPK570/growlist/labels/good%20first%20issue).
+Look for issues labelled [good first issue](https://github.com/VPK570/growlist/labels/good%20first%20issue). The label means the issue is a good size for a first change. You still need to comment and wait for a yes before you start.
