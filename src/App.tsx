@@ -13,6 +13,7 @@ import { FocusHud, PlacePicker } from './ui/Focus';
 import { Hud, PhotoHud } from './ui/Hud';
 import { photoCaption, photoPlace } from './engine/caption';
 import { withCaption } from './photo';
+import { useReminders } from './reminders';
 import { DEFAULT_LOOK, Intro, Over, Setup } from './ui/Setup';
 import { Dialogs, Result } from './ui/Dialogs';
 import { KolamArt } from './ui/bits';
@@ -135,6 +136,7 @@ export function App() {
     };
     addEventListener('keydown', key); return () => removeEventListener('keydown', key);
   }, [toggle]);
+  useReminders();
   useEffect(() => { document.documentElement.dataset.theme = settings.theme; }, [settings.theme]);
 
   const photo = async () => { await document.fonts?.load('700 40px "Baloo 2"').catch(() => {}); const now = useStore.getState().game; const b = await world.current?.capture(now ? (f) => withCaption(f, photoCaption(now), photoPlace(now)) : undefined); if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${(g?.farmerName || 'growlist').replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-day-${g?.season.day ?? 1}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };

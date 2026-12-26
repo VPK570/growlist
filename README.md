@@ -38,7 +38,7 @@ Then open the address it prints. To serve the built site instead, use `npm run b
 - **Habits** light a row of 30 oil lamps, one for each day. They help draw the kolam and do not affect the farm.
 - **The harvest pays more** when the crop is healthy and your monthly goals are done.
 
-You can also design your farmer, run focus timers, take photos, and spend points on animals, lanterns and a second island. Press `?` in the app for the rules and keyboard shortcuts.
+You can also design your farmer, run focus timers, take photos, turn on reminders, and spend points on animals, lanterns and a second island. Press `?` in the app for the rules and keyboard shortcuts.
 
 ## Your data
 
