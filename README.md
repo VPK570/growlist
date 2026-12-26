@@ -37,8 +37,9 @@ Then open the address it prints. To serve the built site instead, use `npm run b
 - **You can have up to 7 goals a month.** Finishing them earns 150 points, shared between the goals.
 - **Habits** light a row of 30 oil lamps, one for each day. They help draw the kolam and do not affect the farm.
 - **The harvest pays more** when the crop is healthy and your monthly goals are done.
+- **Paatti shows you around** on your first visit. On the first visit of each day she tells you the farm job and how long is left until the crop needs fertilizer. You can start the tour again from Settings.
 
-You can also design your farmer, run focus timers, take photos, turn on reminders, and spend points on animals, lanterns and a second island. Press `?` in the app for the rules and keyboard shortcuts.
+You can also design your farmer, run focus timers at a place you choose on the farm, take photos, turn on reminders, and spend points in the shop on supplies, seeds, clothes, ornaments, animals, lanterns and a second island. Press `?` in the app for the rules and keyboard shortcuts.
 
 ## Your data
 

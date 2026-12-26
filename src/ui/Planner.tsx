@@ -18,8 +18,8 @@ export function Planner({ g, hands }: { g: GameState; hands: Hands }) {
   return (
     <section className={`planner ${open ? '' : 'shut'}`} aria-label="Planner">
       <nav className="tabs" aria-label="Planner sections">
-        {TABS.map(([id, name]) => <button key={id} aria-current={tab === id && open ? 'page' : undefined} onClick={() => { hands.click(); set({ tab: id, open: true }); }}>{name}</button>)}
-        <button aria-haspopup="dialog" onClick={() => { hands.click(); set({ dialog: 'farm' }); }}>Farm</button>
+        {TABS.map(([id, name]) => <button key={id} data-tour={id} aria-current={tab === id && open ? 'page' : undefined} onClick={() => { hands.click(); set({ tab: id, open: true }); }}>{name}</button>)}
+        <button data-tour="farm" aria-haspopup="dialog" onClick={() => { hands.click(); set({ dialog: 'farm' }); }}>Farm</button>
         <button className="fold" aria-expanded={open} aria-label={open ? 'Hide planner' : 'Show planner'} onClick={() => set({ open: !open })}><Icon n={open ? 'down' : 'up'} /></button>
       </nav>
       {open && (tab === 'today' ? <Today g={g} hands={hands} /> : <div className="page" key={tab}>{tab === 'habits' ? <Habits g={g} hands={hands} /> : tab === 'goals' ? <Goals g={g} /> : <Kolams g={g} />}</div>)}

@@ -1,13 +1,13 @@
 import { useEffect, useState, type RefObject } from 'react';
 import * as E from '../engine/engine';
 import { today } from '../engine/dates';
-import { jobFor } from '../engine/plan';
 import type { CloseReport } from '../engine/engine';
 import type { GameState, Look } from '../engine/types';
 import { useStore } from '../store';
 import type { World } from '../world/World';
 import { Dialog, Icon, Pick, plural, Switch } from './bits';
 import { FocusBox } from './Focus';
+import { Morning } from './Paatti';
 import { PauseBox } from './Pause';
 import { Reminders } from './Reminders';
 import { Looks, Restore } from './Setup';
@@ -21,7 +21,7 @@ export function Dialogs({ g, world }: { g: GameState; world: RefObject<World | n
       {d === 'focus' && <FocusBox g={g} close={() => s.set({ dialog: null, focusPlace: null, focusTask: null, focusDraft: null })} />}
       {d === 'pause' && <PauseBox g={g} close={close} />}
       {d === 'help' && <Help close={close} />}
-      {d === 'away' && <Away g={g} close={close} />}
+      {d === 'morning' && <Morning g={g} close={close} />}
       {d === 'goaldone' && <GoalDone g={g} close={close} />}
       {s.draftLook && s.view === 'home' && <Farmer g={g} look={s.draftLook} world={world} />}
     </>
@@ -44,15 +44,17 @@ function Checkin({ g, close }: { g: GameState; close: () => void }) {
     <Dialog title={`Paatti asks about week ${w}`} onClose={close}>
       {w > 1 && <p>{full >= 5 ? `${full} days of work last week. The field shows it.` : full ? `${plural(full, 'day')} of work last week. That fed the field.` : 'Last week was a hard one. This one starts clean.'}</p>}
       {prev && <Switch on={prev.done} set={() => s.toggleWeekGoal(prev.week)}>Did you finish “{prev.title}”?</Switch>}
-      <form onSubmit={(e) => { e.preventDefault(); if (!v.trim()) return; s.setWeekGoal(v); close(); s.toast('This week’s goal is set.'); }}><label className="field">What should be done by the end of this week?<input autoFocus value={v} onChange={(e) => setV(e.target.value)} maxLength={120} placeholder="Finish chapters 1 to 3" /></label><footer className="row"><button className="btn main" disabled={!v.trim()}>Set goal</button></footer></form>
+      <form onSubmit={(e) => { e.preventDefault(); if (!v.trim()) return; s.setWeekGoal(v); close(); s.toast('This week’s goal is set.'); }}><label className="field">What should be done by the end of this week?<input data-focus value={v} onChange={(e) => setV(e.target.value)} maxLength={120} placeholder="Finish chapters 1 to 3" /></label><footer className="row"><button className="btn main" disabled={!v.trim()}>Set goal</button></footer></form>
     </Dialog>
   );
 }
 
 function Help({ close }: { close: () => void }) {
+  const goTo = useStore((s) => s.goTo);
   return (
     <Dialog title="How it works" onClose={close}>
-      <ul className="help"><li><b>Each task</b> does its share of the day’s farm job and earns 10 points, or 15 if it’s for one of your monthly goals. The first 7 tasks a day earn points.</li><li><b>The day closes by itself at midnight.</b> Finish 75% of your tasks for a day of work. From 50% no life is lost, but the count of days in a row starts again.</li><li><b>Under 50%</b> uses one of your 7 lives. When all 7 are gone, a flood takes the crop.</li><li><b>Six days of work in a row</b> earn 30 points and a rest day. You can save two. On a rest day the farm stands still, and a saved one is used before a life is.</li><li><b>Yesterday’s unfinished tasks</b> can be added to today to finish yesterday’s farm job.</li><li><b>The crop needs fertilizer</b> on days 6, 12, 18 and 24. Three days of work on any goal earn a free bag. Without a bag, pests get into a few patches.</li><li><b>If you can’t work for a while,</b> pause the farm with the button beside your lives. Once a month, 3 days are free, and 1 or 2 more cost points. You come back to the same day.</li><li><b>Habits</b> draw the day’s kolam. The farm doesn’t depend on them.</li><li><b>On day 30</b> the harvest pays up to 500 points, depending on the crop and your goals. A month’s goals share 150 more points between them.</li></ul>
+      <div className="row"><button className="btn" onClick={() => goTo(0)}>Show me around</button></div>
+      <ul className="help"><li><b>Each task</b> does its share of the day’s farm job and earns 10 points, or 15 if it’s for one of your monthly goals. The first 7 tasks a day earn points.</li><li><b>The day closes by itself at midnight.</b> Finish 75% of your tasks for a day of work. From 50% no life is lost, but the count of days in a row starts again.</li><li><b>Under 50%</b> uses one of your 7 lives. When all 7 are gone, a flood takes the crop.</li><li><b>Six days of work in a row</b> earn 30 points and a rest day. You can save two. On a rest day the farm stands still, and a saved one is used before a life is.</li><li><b>Yesterday’s unfinished tasks</b> can be added to today to finish yesterday’s farm job.</li><li><b>The crop needs fertilizer</b> on days 6, 12, 18 and 24. Three days of work on any goal earn a free bag. Without a bag, pests get into a few patches.</li><li><b>If you can’t work for a while,</b> pause the farm with the button beside your lives. Once a month, 3 days are free, and 1 or 2 more cost points. You come back to the same day.</li><li><b>Habits</b> draw the day’s kolam. The farm doesn’t depend on them.</li><li><b>Points</b> buy supplies, seeds, clothes, animals and more in the shop.</li><li><b>Paatti</b> tells you the day’s job and the fertilizer count when you first open the farm each day.</li><li><b>On day 30</b> the harvest pays up to 500 points, depending on the crop and your goals. A month’s goals share 150 more points between them.</li></ul>
       <h3>Keys</h3><dl className="keylist">{[['N', 'New task'], ['1 to 9', 'Tick a task or habit'], ['F', 'Focus'], ['P', 'Photo'], ['H', 'Hide or show the planner'], ['Esc', 'Go back, or skip a scene']].map(([k, t]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{t}</dd></div>)}</dl>
     </Dialog>
   );
@@ -74,7 +76,7 @@ function SettingsBox({ g, close }: { g: GameState; close: () => void }) {
       <Pick label="Graphics" value={x.quality} set={(v) => set({ quality: v })} options={[['auto', 'Automatic'], ['full', 'Full'], ['balanced', 'Balanced'], ['light', 'Light']]} />
       <Pick label="Motion" value={x.motion} set={(v) => set({ motion: v })} options={[['system', 'Same as my device'], ['full', 'Full'], ['reduced', 'Reduced']]} />
       <Pick label="Theme" value={x.theme} set={(v) => set({ theme: v })} options={[['dark', 'Dark'], ['light', 'Light']]} />
-      <div className="row"><button className="btn" onClick={() => { close(); s.set({ draftLook: { ...g.look }, view: 'home', preview: null }); }}>Change my farmer</button><button className="btn" onClick={() => s.set({ dialog: 'help' })}>How it works</button></div>
+      <div className="row"><button className="btn" onClick={() => { close(); s.set({ draftLook: { ...g.look }, view: 'home', preview: null }); }}>Change my farmer</button><button className="btn" onClick={() => s.set({ dialog: 'help' })}>How it works</button><button className="btn" onClick={() => s.goTo(0)}>Show me around</button></div>
       <h3>Your data</h3><p className="hint">Everything is saved in this browser only. Download a backup to move it or keep it safe.</p>
       <div className="row"><button className="btn" onClick={save}>Download backup</button><Restore label="Open a backup" load={(f) => { const ok = s.load(f); if (ok) s.toast('Backup opened.'); return ok; }} /></div>
       {sure ? <div className="trouble"><p><b>Delete your farm and start over?</b> This removes your farmer, field, list, points and kolams from this browser. It can’t be undone.</p><div className="row"><button className="btn bad" onClick={s.reset}>Delete my farm</button><button className="btn" onClick={() => setSure(false)}>Keep it</button></div></div> : <button className="btn quiet" onClick={() => setSure(true)}>Start over</button>}
@@ -82,30 +84,15 @@ function SettingsBox({ g, close }: { g: GameState; close: () => void }) {
   );
 }
 
-const ATTACK = { pests: 'With no fertilizer, pests got into a few patches of the crop. Pesticide from the shop clears them.', flood: 'All 7 lives are used, and a flood took the crop.' };
 /** Shown when a season ends. */
 export function Result({ g, rep, next, photo }: { g: GameState; rep: CloseReport; next: () => void; photo: () => void }) {
   useEffect(() => { document.getElementById('next-day')?.focus(); }, []);
   return (
     <section className="result" aria-label={`Day ${g.season.day} result`}>
       <h1>{rep.harvested ? 'Harvest day' : 'The end of this season'}</h1>
-      <p>{rep.harvested ? 'The crop is cut, threshed and stacked.' : `${ATTACK.flood} Your points, animals and kolams are safe.`}</p>
+      <p>{rep.harvested ? 'The crop is cut, threshed and stacked.' : `All ${E.RULES.lives} lives are used, and a flood took the crop. Your points, animals and kolams are safe.`}</p>
       {rep.entries.length > 0 && <ul>{rep.entries.map((e, i) => <li key={i}><span>{e.reason}</span><b>+{e.amount}</b></li>)}</ul>}
       <div className="row"><button id="next-day" className="btn main big" onClick={next}>See the season</button><button className="round" onClick={photo} aria-label="Save photo"><Icon n="camera" /></button></div>
     </section>
-  );
-}
-
-function Away({ g, close }: { g: GameState; close: () => void }) {
-  const a = useStore((s) => s.away); if (!a.length) return null; const c = (o: string) => a.filter((r) => r.result.outcome === o).length; const pts = a.reduce((n, r) => n + r.result.points, 0), bags = a.filter((r) => r.bagEarned).length, rests = a.filter((r) => r.tokenEarned).length;
-  const days = [c('full') && `${plural(c('full'), 'day')} of work`, c('half') && plural(c('half'), 'half day'), c('rest') && plural(c('rest'), 'rest day'), c('missed') && plural(c('missed'), 'missed day')].filter(Boolean).join(', '); const one = a[0].result, job = a[0].jobsDone.find((j) => j.day === one.day), name = `“${jobFor(one.day).short}”`;
-  return (
-    <Dialog title={a.length === 1 ? 'Yesterday closed at midnight' : `${a.length} days closed while you were away`} onClose={close}>
-      <p>{a.length > 1 ? `${days}.` : one.outcome === 'rest' ? 'It was a rest day, and the farm stood still.' : job ? `${name} is ${job.credit === 1 ? 'done' : `${Math.round(job.credit * 100)}% done`}.` : `${name} didn’t get started. Today is a new day.`} {pts > 0 && `You earned ${pts} points.`}</p>
-      {(bags > 0 || rests > 0) && <p>{[bags && `Goal work earned ${plural(bags, 'fertilizer bag')}`, rests && `${bags ? 'six' : 'Six'} days of work in a row earned a rest day`].filter(Boolean).join(', and ')}.</p>}
-      {c('missed') > 0 && <p>You have {g.season.lives} of {E.RULES.lives} lives.</p>}
-      {a.some((r) => r.attack === 'pests') ? <p>{ATTACK.pests}</p> : a.some((r) => r.noBag) && <p>The crop went without fertilizer. A few patches will be lost once the rice is planted.</p>}
-      <footer className="row"><button className="btn main" onClick={close}>Go to day {g.season.day}</button></footer>
-    </Dialog>
   );
 }

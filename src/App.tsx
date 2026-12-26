@@ -20,6 +20,7 @@ import { DEFAULT_LOOK, Intro, Over, Setup } from './ui/Setup';
 import { Dialogs, Result } from './ui/Dialogs';
 import { FarmWindow } from './ui/FarmWindow';
 import { Shop } from './ui/Shop';
+import { Tour } from './ui/Paatti';
 import { KolamArt } from './ui/bits';
 
 /** The farm behind the title: one evening before harvest. */
@@ -134,7 +135,7 @@ export function App() {
   };
   useEffect(() => { if (!s.said) return; const t = setTimeout(() => s.set({ said: '' }), 5200); return () => clearTimeout(t); }, [s.said]);
 
-  useEffect(() => { const f = () => useStore.getState().settleAway(); f(); const t = setInterval(f, 30000); document.addEventListener('visibilitychange', f); return () => { clearInterval(t); document.removeEventListener('visibilitychange', f); }; }, [view]);
+  useEffect(() => { const f = () => useStore.getState().settleAway(); f(); const t = setInterval(f, 30000); document.addEventListener('visibilitychange', f); return () => { clearInterval(t); document.removeEventListener('visibilitychange', f); }; }, [view, s.dialog, s.tour]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -147,6 +148,7 @@ export function App() {
   }, [toggle]);
   useReminders();
   useEffect(() => { document.documentElement.dataset.theme = settings.theme; }, [settings.theme]);
+  useEffect(() => { document.documentElement.dataset.motion = reduce ? 'reduced' : 'full'; }, [reduce]);
 
   const photo = async () => { await document.fonts?.load('700 40px "Baloo 2"').catch(() => {}); const now = useStore.getState().game; const b = await world.current?.capture(now ? (f) => withCaption(f, photoCaption(now), photoPlace(now)) : undefined); if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${(g?.farmerName || 'growlist').replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-day-${g?.season.day ?? 1}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   const play = view === 'home' && g;
@@ -169,6 +171,8 @@ export function App() {
       {g && <Dialogs g={g} world={world} />}
       {g && s.dialog === 'farm' && <FarmWindow g={g} hands={hands} close={() => s.set({ dialog: null })} />}
       {g && s.dialog === 'shop' && <Shop g={g} hands={hands} close={() => s.set({ dialog: null })} />}
+
+      {play && s.tour !== null && <Tour g={g} at={s.tour} />}
 
       <div className="said" aria-live="polite">{s.said && <p>{s.said}</p>}</div>
       <div className="toasts" role="status">{s.toasts.map((t) => <div key={t.id} className="toast">{t.text}{t.undo && <button onClick={() => { t.undo!(); s.set({ toasts: s.toasts.filter((x) => x.id !== t.id) }); }}>Undo</button>}</div>)}</div>

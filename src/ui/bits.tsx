@@ -30,16 +30,19 @@ export function KolamArt({ seed, progress = 1, size, dots = true, className = ''
   );
 }
 
-export function Dialog({ title, onClose, children, className = '' }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
+/** `about` is the id of the text that a screen reader reads out along with the title. */
+export function Dialog({ title, onClose, children, className = '', about }: { title: string; onClose: () => void; children: ReactNode; className?: string; about?: string }) {
   const ref = useRef<HTMLDialogElement>(null); const id = useId(); const opener = useRef(document.activeElement);
   // React takes the dialog off the page before it can close, so the browser would lose the way back to the button that opened it.
   useEffect(() => {
     const d = ref.current!, usable = (e: Element | null) => e instanceof HTMLElement && e.isConnected && e !== document.body && !d.contains(e) ? e : null;
     const back = usable(opener.current) ?? usable(document.activeElement); if (!d.open) d.showModal();
+    // Opening it puts the focus on the first button, which is Close. `autoFocus` comes too early to change that.
+    d.querySelector<HTMLElement>('[data-focus]')?.focus({ preventScroll: true });
     return () => { d.close(); const a = document.activeElement; if (!a || a === document.body || d.contains(a)) usable(back)?.focus({ preventScroll: true }); };
   }, []);
   return (
-    <dialog ref={ref} className={`dialog ${className}`} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }} onMouseDown={(e) => { if (e.target === ref.current) onClose(); }}>
+    <dialog ref={ref} className={`dialog ${className}`} aria-labelledby={id} aria-describedby={about} onCancel={(e) => { e.preventDefault(); onClose(); }} onMouseDown={(e) => { if (e.target === ref.current) onClose(); }}>
       <div className="dialog-in">
         <header><h2 id={id}>{title}</h2><button className="round" onClick={onClose} aria-label="Close"><Icon n="x" /></button></header>
         {children}
