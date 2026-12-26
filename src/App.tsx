@@ -5,11 +5,14 @@ import { newSeason } from './engine/engine';
 import { jobFor } from './engine/plan';
 import { field, lampsOf, useStore } from './store';
 import { QUIET, sound, type Mix } from './audio/audio';
-import type { World, WorldState, PlaceId, Spot, Mode } from './world/World';
+import type { World, WorldState, Mode } from './world/World';
 import type { Quality } from './world/post';
 import type { ShopId } from './engine/types';
 import { Planner, type Hands } from './ui/Planner';
-import { FocusHud, Hud, PhotoHud, WalkHud } from './ui/Hud';
+import { FocusHud, PlacePicker } from './ui/Focus';
+import { Hud, PhotoHud } from './ui/Hud';
+import { photoCaption, photoPlace } from './engine/caption';
+import { withCaption } from './photo';
 import { DEFAULT_LOOK, Intro, Over, Setup } from './ui/Setup';
 import { Dialogs, Result } from './ui/Dialogs';
 import { KolamArt } from './ui/bits';
@@ -38,7 +41,7 @@ export function App() {
   const s = useStore(); const g = s.game; const { settings, view } = s;
   const canvas = useRef<HTMLCanvasElement>(null); const world = useRef<World | null>(null);
   const [load, setLoad] = useState<'loading' | 'ready' | 'none'>('loading'); const [gen, setGen] = useState(0); const [slow, setSlow] = useState<Quality | null>(null); const guess = useMemo(guessQuality, []);
-  const [hover, setHover] = useState<{ label: string; x: number; y: number } | null>(null); const [spot, setSpot] = useState<Spot | null>(null); const [setupLook, setSetupLook] = useState(false); const [demo, setDemo] = useState<number | null>(null);
+  const [hover, setHover] = useState<{ label: string; x: number; y: number } | null>(null); const [setupLook, setSetupLook] = useState(false); const [demo, setDemo] = useState<number | null>(null);
   const quality: Quality = settings.quality === 'auto' ? slow ?? guess : slow && LEVELS.indexOf(slow) > LEVELS.indexOf(settings.quality) ? slow : settings.quality;
   const [sysReduce, setSysReduce] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches); useEffect(() => { const m = matchMedia('(prefers-reduced-motion: reduce)'), f = () => setSysReduce(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
   const reduce = settings.motion === 'reduced' || (settings.motion === 'system' && sysReduce);
@@ -46,7 +49,7 @@ export function App() {
   const lamps = g ? lampsOf(g) : []; const tally = g ? E.dayTally(g) : null;
   const ws: WorldState = {
     params: g ? (view === 'closing' ? field(g, Math.min(E.closedDays(g.season), 30) - 1) : field(g)) : view === 'setup' ? (demo ? fieldAfter(FRESH, 0, demo) : EMPTY) : DEMO, frac: tally ? tally.kolam.frac : view === 'intro' ? 1 : 0, seed: g ? E.kolamSeed(g.season.n, E.listDay(g.season)) : 1048, lamps: g ? lamps.map((l) => l.done) : view === 'setup' && demo !== null ? [demo > 0] : [true, true, true, true, true], look: s.draftLook ?? g?.look ?? DEFAULT_LOOK,
-    owned: g?.owned ?? [], blooms: g?.focus.length ?? 0, coloured: !!g && E.owns(g, 'colours'), clockSky: settings.sky === 'clock' && view !== 'intro', reduce, quality, job: g ? jobFor(g.season.day) : demo !== null ? jobFor(1) : undefined,
+    owned: g?.owned ?? [], blooms: g?.focus.length ?? 0, coloured: !!g && E.owns(g, 'colours'), clockSky: settings.sky === 'clock' && view !== 'intro', reduce, quality, job: g ? jobFor(g.season.day) : demo !== null ? jobFor(1) : undefined, resting: !!s.focus && (s.focus.paused || !!s.focus.done),
   };
   const wsRef = useRef(ws); wsRef.current = ws;
 
@@ -59,7 +62,7 @@ export function App() {
       try {
         const { World } = await import('./world/World'); if (dead) return; await new Promise((r) => setTimeout(r, 30)); w = new World(c, wsRef.current.look); world.current = w; if (import.meta.env.MODE === 'check') Object.assign(window, { w, store: useStore });
         w.on = {
-          sfx: (n) => sound.play(n), spot: setSpot,
+          sfx: (n) => sound.play(n),
           hover: (h) => { if (!h) return setHover(null); const l = h.id === 'lamp' ? lampsRef.current[h.index!] : null; setHover({ label: l ? `${l.title}${l.done ? ', done' : ''}` : h.label, x: h.x, y: h.y }); }, pick: (id, i) => pickRef.current(id, i),
         };
         const v = useStore.getState().view; w.setMode(v === 'intro' ? 'intro' : 'home'); await w.warm(wsRef.current); if (dead) return; setLoad('ready');
@@ -76,12 +79,12 @@ export function App() {
 
   // ---------- state to world ----------
   useEffect(() => { if (load === 'ready' && view !== 'closing' && view !== 'result') world.current?.sync(ws); });
-  const mode: Mode | null = view === 'intro' ? 'intro' : view === 'setup' ? (setupLook ? 'look' : demo !== null ? 'home' : 'intro') : view === 'home' ? (s.draftLook ? 'look' : 'home') : view === 'walk' || view === 'photo' ? view : view === 'focus' ? 'focus' : view === 'over' ? 'home' : null;
-  const place = s.focus?.place; useEffect(() => { if (load === 'ready' && mode) { world.current?.setMode(mode, place); setHover(null); } }, [mode, place, load]);
+  const mode: Mode | null = view === 'intro' ? 'intro' : view === 'setup' ? (setupLook ? 'look' : demo !== null ? 'home' : 'intro') : view === 'home' ? (s.draftLook ? 'look' : 'home') : view === 'photo' ? view : view === 'focus' ? 'focus' : view === 'place' ? 'map' : view === 'over' ? 'home' : null;
+  const place = s.focus?.place; useEffect(() => { if (load === 'ready' && mode) { const r = useStore.getState().focus; world.current?.setMode(mode, place, !!r && Date.now() - r.startedAt > 4000); setHover(null); } }, [mode, place, load]);
   useEffect(() => { const w = world.current; if (load !== 'ready' || !w || view !== 'home') return; w.preview(s.preview === null || !g ? null : field(g, s.preview)); }, [s.preview, load, view]);
   useEffect(() => {
     const inset = () => { const w = world.current; if (!w) return; const small = innerWidth < 760; const h = innerHeight;
-      if (mode === 'look') small ? w.setInset(0, 0, 0, h * 0.62) : w.setInset(Math.min(560, innerWidth * 0.42), 0, 0, 0); else if (view === 'home' && s.open) small ? w.setInset(0, 0, 0, h * 0.5) : w.setInset(410, 0, 0, 60); else if (view === 'setup' || view === 'over') small ? w.setInset(0, 0, 0, h * 0.5) : w.setInset(Math.min(560, innerWidth * 0.42), 0, 0, 0); else if (view === 'intro' && !small) w.setInset(innerWidth * 0.3, 0, 0, 0); else w.setInset(0, 0, 0, view === 'focus' ? 90 : small && view === 'intro' ? h * 0.3 : 0); };
+      if (mode === 'look') small ? w.setInset(0, 0, 0, h * 0.62) : w.setInset(Math.min(560, innerWidth * 0.42), 0, 0, 0); else if (view === 'home' && s.open) small ? w.setInset(0, 0, 0, h * 0.5) : w.setInset(410, 0, 0, 60); else if (view === 'setup' || view === 'over') small ? w.setInset(0, 0, 0, h * 0.5) : w.setInset(Math.min(560, innerWidth * 0.42), 0, 0, 0); else if (view === 'intro' && !small) w.setInset(innerWidth * 0.3, 0, 0, 0); else if (view === 'place') w.setInset(0, 0, 64, 178); else w.setInset(0, 0, 0, view === 'focus' ? (small ? 236 : 180) : small && view === 'intro' ? h * 0.3 : 0); };
     inset(); addEventListener('resize', inset); return () => removeEventListener('resize', inset);
   }, [view, s.open, load, mode]);
 
@@ -100,7 +103,7 @@ export function App() {
 
   // ---------- actions ----------
   const toggle = useCallback((kind: 'task' | 'habit', id: string) => {
-    const st = useStore.getState(); if (!st.game || (st.view !== 'home' && st.view !== 'walk' && st.view !== 'focus')) return; const i = lampsOf(st.game).findIndex((l) => l.id === id); const r = kind === 'task' ? st.toggle(id) : st.toggleHabit(id); if (!r) return;
+    const st = useStore.getState(); if (!st.game || (st.view !== 'home' && st.view !== 'focus')) return; const i = lampsOf(st.game).findIndex((l) => l.id === id); const r = kind === 'task' ? st.toggle(id) : st.toggleHabit(id); if (!r) return;
     const after = useStore.getState().game!; const { total, done } = E.dayTally(after).kolam; const all = total > 0 && done === total; if (r.done) { sound.task(done - 1, all); if (all) st.say('Every loop is drawn. The kolam is complete.'); } else sound.play('undo'); if (i >= 0) world.current?.taskDone(i, r.done, all && r.done, kind === 'task' && !after.tasks.find((t) => t.id === id)?.carried ? 'task' : 'habit');
   }, []);
   const seeSeason = useCallback(() => useStore.getState().set({ view: 'over', tab: 'today' }), []);
@@ -111,13 +114,12 @@ export function App() {
   }, [view, load]);
   const buy = useCallback((id: ShopId) => { const st = useStore.getState(); if (!st.buy(id)) return; sound.play('coin'); if (id === 'pesticide') world.current?.fixed(); else if (id !== 'land') setTimeout(() => world.current?.bought(id), 60); if (id === 'farmhand') st.toast('The farmhand finished yesterday’s job.'); else if (id === 'fertilizer') st.toast('One fertilizer bag added.'); if (innerWidth < 760 && !['farmhand', 'fertilizer'].includes(id)) st.set({ open: false }); }, []);
   const hands: Hands = useMemo(() => ({ toggle, buy, click: () => sound.play('click') }), [toggle, buy]);
-  const startFocus = useCallback((p: PlaceId, minutes: number, label: string, taskId?: string) => { useStore.getState().set({ focus: { place: p, minutes, label, taskId, endsAt: Date.now() + minutes * 6e4, left: minutes * 6e4, paused: false }, view: 'focus', dialog: null }); sound.play('bell'); }, []);
 
   const lampsRef = useRef(lamps); lampsRef.current = lamps;
   const pickRef = useRef<(id: string, i?: number) => void>(() => {});
   pickRef.current = (id, i) => {
     const st = useStore.getState(); if (!st.game) return; if (id === 'lamp') { const l = lampsRef.current[i!]; if (l) toggle(l.kind, l.id); return; }
-    if (id.startsWith('focus:')) return st.set({ dialog: 'focus', focusPlace: id.slice(6) as PlaceId }); if (id === 'paatti') return st.set({ dialog: 'checkin' }); if (id === 'house') return st.set({ view: 'home', tab: 'farm', open: true });
+    if (id === 'paatti') return st.set({ dialog: 'checkin' }); if (id === 'house') return st.set({ view: 'home', tab: 'farm', open: true });
     if (id === 'banyan' || id === 'pond') return st.set({ dialog: 'focus', focusPlace: id }); if (id === 'field' && g) return st.say(fieldText(field(g), E.closedDays(g.season))); if (id === 'well' && g) return st.say(g.season.jobs[3]?.credit ? 'The well feeds the channel to your field.' : 'The well gets dug on day 3.'); if (LINES[id]) st.say(LINES[id]);
   };
   useEffect(() => { if (!s.said) return; const t = setTimeout(() => s.set({ said: '' }), 5200); return () => clearTimeout(t); }, [s.said]);
@@ -127,15 +129,15 @@ export function App() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const st = useStore.getState(); if (e.ctrlKey || e.metaKey || e.altKey || st.dialog || document.querySelector('dialog[open]')) return; const a = document.activeElement as HTMLElement | null; if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) { if (e.key === 'Escape') a.blur(); return; }
-      if (st.view === 'closing' && (e.key === 'Escape' || e.key === ' ')) { world.current?.skip(); return; } if (st.view === 'walk') { if (e.key === 'Escape') st.set({ view: 'home' }); if (e.key.toLowerCase() === 'e') world.current?.interact(); return; } if (st.view === 'photo' && e.key === 'Escape') return st.set({ view: 'home' }); if (st.view !== 'home' || !st.game) return;
+      if (st.view === 'closing' && (e.key === 'Escape' || e.key === ' ')) { world.current?.skip(); return; } if (st.view === 'photo' && e.key === 'Escape') return st.set({ view: 'home' }); if (st.view !== 'home' || !st.game) return;
       const k = e.key.toLowerCase(); if (/^[1-9]$/.test(k)) { const l = lampsOf(st.game)[+k - 1]; if (l) toggle(l.kind, l.id); return; } if (k === 'n') { e.preventDefault(); st.set({ tab: 'today', open: true, preview: null }); setTimeout(() => document.getElementById('add-task')?.focus(), 30); }
-      if (k === 'f') st.set({ dialog: 'focus' }); if (world.current && k === 'w') st.set({ view: 'walk', preview: null }); if (world.current && k === 'p') st.set({ view: 'photo', preview: null }); if (k === 'h') st.set({ open: !st.open }); if (k === '?') st.set({ dialog: 'help' });
+      if (k === 'f') st.set({ dialog: 'focus' }); if (world.current && k === 'p') st.set({ view: 'photo', preview: null }); if (k === 'h') st.set({ open: !st.open }); if (k === '?') st.set({ dialog: 'help' });
     };
     addEventListener('keydown', key); return () => removeEventListener('keydown', key);
   }, [toggle]);
   useEffect(() => { document.documentElement.dataset.theme = settings.theme; }, [settings.theme]);
 
-  const photo = async () => { const b = await world.current?.capture(); if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${(g?.farmerName || 'growlist').replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-day-${g?.season.day ?? 1}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  const photo = async () => { await document.fonts?.load('700 40px "Baloo 2"').catch(() => {}); const now = useStore.getState().game; const b = await world.current?.capture(now ? (f) => withCaption(f, photoCaption(now), photoPlace(now)) : undefined); if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${(g?.farmerName || 'growlist').replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-day-${g?.season.day ?? 1}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   const play = view === 'home' && g;
   return (
     <div className={`app view-${view} ${load === 'none' ? 'flat' : ''}`} style={{ '--ph': 0 } as CSSProperties}>
@@ -147,13 +149,13 @@ export function App() {
       {view === 'setup' && <Setup onLook={setSetupLook} onPose={(p) => world.current?.setPose(p)} onDemo={(x) => { setDemo(x); if (x || demo) world.current?.taskDone(0, !!x, false, 'task'); }} />}
       {play && !s.draftLook && <><Hud g={g} zoom={(d) => world.current?.zoom(d)} /><Planner g={g} hands={hands} /></>}
       {hover && play && <div className="hover" style={{ left: hover.x, top: hover.y }}>{hover.label}</div>}
-      {view === 'walk' && g && <WalkHud spot={spot} lamp={spot?.id === 'lamp' ? lamps[spot.index!] : undefined} use={() => world.current?.interact()} stick={(x, y) => { if (world.current) world.current.stick = { x, y }; }} />}
-      {view === 'photo' && g && <PhotoHud take={photo} zoom={(d) => world.current?.zoom(d)} />}
+      {view === 'photo' && g && <PhotoHud g={g} take={photo} zoom={(d) => world.current?.zoom(d)} />}
+      {view === 'place' && g && <PlacePicker g={g} world={world} flat={load !== 'ready'} />}
       {view === 'focus' && s.focus && g && <FocusHud g={g} run={s.focus} amb={amb} setAmb={setAmb} toggle={toggle} />}
       {view === 'closing' && load === 'ready' && <button className="btn skip" onClick={() => world.current?.skip()}>Skip</button>}
       {view === 'result' && g && s.report && <Result g={g} rep={s.report} next={seeSeason} photo={photo} />}
       {view === 'over' && g && <Over g={g} next={(goals) => { s.next(goals); setTimeout(() => void world.current?.nextMorning(wsRef.current), 0); }} photo={photo} />}
-      {g && <Dialogs g={g} startFocus={startFocus} world={world} />}
+      {g && <Dialogs g={g} world={world} />}
 
       <div className="said" aria-live="polite">{s.said && <p>{s.said}</p>}</div>
       <div className="toasts" role="status">{s.toasts.map((t) => <div key={t.id} className="toast">{t.text}{t.undo && <button onClick={() => { t.undo!(); s.set({ toasts: s.toasts.filter((x) => x.id !== t.id) }); }}>Undo</button>}</div>)}</div>

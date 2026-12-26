@@ -47,10 +47,10 @@ describe('midnight', () => {
     expect(s.getState().game!.ledger.map((e) => e.amount)).toEqual([100, 10]);
   });
   it('waits for a focus session to end', async () => {
-    const s = await open(); s.getState().begin(setup); s.getState().set({ view: 'focus' });
+    const s = await open(); s.getState().begin(setup); s.getState().startFocus({ place: 'pond', label: 'one', minutes: 25 });
     vi.setSystemTime(new Date(2026, 11, 21, 0, 10)); s.getState().settleAway();
     expect(s.getState().game!.season.day).toBe(1);
-    s.getState().set({ view: 'home' }); s.getState().settleAway();
+    s.getState().leaveFocus(); s.getState().settleAway();
     expect(s.getState().game!.season.day).toBe(2);
   });
   it('shows the end of a season', async () => {
@@ -64,9 +64,51 @@ describe('midnight', () => {
     s.getState().toasts.at(-1)!.undo!(); expect(s.getState().game!.ledger).toHaveLength(2);
   });
   it('a paused season costs nothing', async () => {
-    const s = await open(); s.getState().begin(setup); s.getState().pause(5);
-    vi.setSystemTime(new Date(2026, 11, 24, 12)); s.getState().settleAway();
-    expect(s.getState().game!.season).toMatchObject({ day: 1, lives: 7, date: '2026-12-25' });
+    const s = await open(); s.getState().begin(setup); s.getState().pause(3, 'x');
+    vi.setSystemTime(new Date(2026, 11, 22, 12)); s.getState().settleAway();
+    expect(s.getState().game!.season).toMatchObject({ day: 1, lives: 7, date: '2026-12-23' });
+  });
+});
+
+describe('focus sessions', () => {
+  const RUN = `${KEY}.focus`, at = (d: number, h: number, m: number) => vi.setSystemTime(new Date(2026, 11, d, h, m));
+  const begin = async (minutes = 60) => { const s = await open(); s.getState().begin(setup); s.getState().addTask('one'); s.getState().startFocus({ place: 'pond', label: 'one', taskId: s.getState().game!.tasks[0].id, minutes }); return s; };
+  const reload = async () => { vi.resetModules(); return open(); };
+  it('a task can be ticked for the day the session began, and then that day closes', async () => {
+    const s = await begin(); at(21, 1, 0); s.getState().finishFocus(); s.getState().settleAway();
+    expect(s.getState()).toMatchObject({ view: 'focus', focus: { done: true } }); expect(s.getState().game!.season.day).toBe(1);
+    s.getState().toggle(s.getState().game!.tasks[0].id); s.getState().leaveFocus(); s.getState().settleAway();
+    expect(s.getState().game!.season).toMatchObject({ day: 2, lives: 7 }); expect(s.getState().dialog).toBe('away');
+  });
+  it('a session left paused overnight does not hold the day, and the news waits', async () => {
+    const s = await begin(); s.getState().setRun({ ...s.getState().focus!, paused: true, left: 3e6 }); at(21, 8, 0); s.getState().settleAway();
+    expect(s.getState()).toMatchObject({ view: 'focus', dialog: null }); expect(s.getState().game!.season.day).toBe(2);
+    s.getState().leaveFocus(); expect(s.getState()).toMatchObject({ view: 'home', dialog: 'away' });
+  });
+  it('comes back after a reload, and is counted once', async () => {
+    await begin(); at(21, 0, 30); const s = await reload(); expect(s.getState()).toMatchObject({ view: 'focus', focus: { label: 'one' } });
+    at(21, 1, 5); s.getState().finishFocus(); s.getState().finishFocus(); expect(s.getState().game!.focus).toMatchObject([{ minutes: 60, place: 'pond' }]);
+    const again = await reload(); expect(again.getState().focus).toMatchObject({ done: true }); again.getState().leaveFocus();
+    expect(again.getState().game!.focus).toHaveLength(1); expect(box.has(RUN)).toBe(false);
+  });
+  it('one that ended long ago is saved with a note', async () => {
+    await begin(); at(21, 9, 0); const s = await reload();
+    expect(s.getState()).toMatchObject({ view: 'home', focus: null }); expect(s.getState().game!.focus).toMatchObject([{ minutes: 60 }]); expect(s.getState().toasts[0].text).toContain('1 hour'); expect(box.has(RUN)).toBe(false);
+  });
+  it('a broken session never stops the farm from opening', async () => { await begin(); box.set(RUN, '{"id":1'); expect((await reload()).getState()).toMatchObject({ view: 'home', focus: null }); });
+});
+
+describe('pause', () => {
+  it('nothing can be ticked while it lasts, and coming back early opens the same day', async () => {
+    const s = await open(); s.getState().begin(setup); s.getState().addTask('one'); const id = s.getState().game!.tasks[0].id;
+    expect(s.getState().pause(4, 'Travel')).toBe(true); expect(s.getState().toggle(id)).toBeNull(); expect(s.getState().game!.tasks[0].done).toBe(false);
+    vi.setSystemTime(new Date(2026, 11, 22, 9)); s.getState().settleAway(); s.getState().endPause();
+    expect(s.getState().game!.season).toMatchObject({ day: 1, lives: 7, date: '2026-12-22' }); expect(s.getState().toggle(id)).toEqual({ done: true });
+    expect(s.getState().pause(1, 'Travel')).toBe(false);
+  });
+  it('closes a day that just ended before it starts', async () => {
+    const s = await open(); s.getState().begin(setup); vi.setSystemTime(new Date(2026, 11, 21, 0, 0, 10));
+    expect(s.getState().pause(3, 'x')).toBe(true); expect(s.getState().game!.season).toMatchObject({ day: 2, date: '2026-12-24' });
   });
 });
 

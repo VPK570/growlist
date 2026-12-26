@@ -33,8 +33,8 @@ class RigBuilder extends Batch {
   }
 }
 
-export type Pose = 'idle' | 'walk' | 'plough' | 'sow' | 'dig' | 'water' | 'bend' | 'spread' | 'inspect' | 'build' | 'hammer' | 'scare' | 'sweep' | 'cut' | 'cheer' | 'wave' | 'sit' | 'read' | 'sad' | 'draw' | 'pet' | 'swing' | 'sleep';
-export type Tool = 'none' | 'hoe' | 'basket' | 'pot' | 'sickle' | 'broom' | 'book' | 'hammer' | 'seedlings' | 'bag' | 'stick';
+export type Pose = 'idle' | 'walk' | 'plough' | 'sow' | 'dig' | 'water' | 'bend' | 'spread' | 'inspect' | 'build' | 'hammer' | 'scare' | 'sweep' | 'cut' | 'cheer' | 'wave' | 'sit' | 'read' | 'sad' | 'draw' | 'pet' | 'swing' | 'sleep' | 'write' | 'study' | 'lap';
+export type Tool = 'none' | 'hoe' | 'basket' | 'pot' | 'sickle' | 'broom' | 'book' | 'hammer' | 'seedlings' | 'bag' | 'stick' | 'pen';
 
 const WHITE = new THREE.Color('#ffffff'), GOLD = new THREE.Color('#e8b53c'), RED = new THREE.Color('#d42a4a'), GREEN = new THREE.Color('#2f8f3a'), back = new THREE.Matrix4();
 const flipped = (g: THREE.BufferGeometry) => { const i = g.index!; for (let k = 0; k < i.count; k += 3) { const a = i.getX(k); i.setX(k, i.getX(k + 1)); i.setX(k + 1, a); } g.computeVertexNormals(); return g; };
@@ -265,6 +265,7 @@ r.p('skirt', grid(8, 8, (u, v) => { const t = [1, 0.97, 0.91, 0.89, 0.7, 0.5, 0.
     mk('basket', (b) => { b.add(lathe([[0.001, 0], [0.18, 0], [0.27, 0.2], [0.25, 0.2], [0.001, 0.12]], 18), '#c49a5a', { at: [0.22, -0.12, 0.22], jitter: 0.2 }); b.add(sph(0.22, 14, 8), '#e9d08a', { at: [0.22, 0.03, 0.22], s: [1, 0.35, 1] }); });
     mk('bag', (b) => { b.add(rbox(0.36, 0.42, 0.24, 0.08), '#e8dfc8', { at: [0.2, -0.08, 0.22] }); b.add(rbox(0.24, 0.16, 0.02, 0.01), '#2f8f3a', { at: [0.2, -0.05, 0.345] }); });
     mk('seedlings', (b) => { for (let i = 0; i < 26; i++) b.add(new THREE.ConeGeometry(0.018, 0.5, 3), i % 2 ? '#6cc04a' : '#8fd65c', { at: [(b.rand() - 0.5) * 0.14, 0.12, 0.1 + (b.rand() - 0.5) * 0.12], rot: [(b.rand() - 0.5) * 0.5, 0, (b.rand() - 0.5) * 0.6] }); });
+    mk('pen', (b) => { b.add(cyl(0.012, 0.012, 0.24, 6), '#7b2d1e', { at: [0.02, 0.02, 0.05], rot: [0.5, 0, -0.35] }); b.add(cyl(0.012, 0.002, 0.05, 6), '#d9a441', { at: [-0.03, -0.1, -0.015], rot: [0.5, 0, -0.35] }); });
     mk('book', (b) => { for (let i = 0; i < 6; i++) b.add(rbox(0.52, 0.018, 0.13, 0.006), i % 2 ? '#ead9a0' : '#dcc582', { at: [0.27, 0.06 + i * 0.012, 0.18 - i * 0.012], rot: [0.5, 0, 0] }); b.add(cyl(0.008, 0.008, 0.16, 5), '#d42a4a', { at: [0.27, 0.1, 0.18] }); });
   }
 
@@ -293,6 +294,9 @@ r.p('skirt', grid(8, 8, (u, v) => { const t = [1, 0.97, 0.91, 0.89, 0.7, 0.5, 0.
       case 'cheer': { const k = Math.sin(t * 8); aL = [-2.85, 0.35 + k * 0.2]; aR = [-2.85, -0.35 + k * 0.2]; fL = fR = -0.2; jump = Math.abs(Math.sin(t * 4.6)) * 0.34; hx = -0.18; hz = k * 0.07; break; }
       case 'wave': aR = [-2.7, -0.35 + Math.sin(t * 7) * 0.3]; fR = -0.35; hz = -0.1; y = w2 * 0.01; break;
       case 'sit': case 'read': case 'swing': sq = 1; y = -0.4; aL = [-0.75, 0.05]; aR = [-0.75, -0.05]; fL = fR = -0.95; hx = this.pose === 'read' ? 0.27 : 0.02; hz = Math.sin(t * 0.5) * 0.05; tx = 0.06 + w2 * 0.012; lL = lR = -1.35; if (this.pose === 'swing') { aL = [-2.2, 0.25]; aR = [-2.2, -0.25]; fL = fR = -0.6; y = 0; sq = 0.4; } break;
+      // At the low desk: writing along the lines, or both hands on the desk and reading. 'lap' is the same on the swing
+      case 'write': case 'lap': { const k = s2(5.5) * 0.05, line = (t * 0.22) % 1, lift = Math.max(0, line - 0.92) * 2; sq = 1; y = -0.4; lL = lR = -1.35; tx = 0.2; aL = [-0.9, -0.3]; fL = -0.75; aR = [-0.98 + k - lift, 0.55 - line * 0.22]; fR = -0.72 + k; hx = 0.42; hyaw = -0.08 + line * 0.16; if (this.pose === 'lap') { sq = 0.4; y = 0; tx = 0.12; } break; }
+      case 'study': sq = 1; y = -0.4; lL = lR = -1.35; tx = 0.16 + w2 * 0.012; aL = [-0.88, -0.25]; aR = [-0.88, 0.25]; fL = fR = -0.75; hx = 0.4; hyaw = Math.sin(t * 0.55) * 0.12; break;
       case 'sleep': sq = 1; y = -0.4; hx = 0.42 + w2 * 0.03; hz = 0.2; tx = 0.16 + w2 * 0.02; aL = [-0.4, 0.05]; aR = [-0.4, -0.05]; fL = fR = -1.2; lL = lR = -1.35; break;
       case 'sad': hx = 0.42; tx = 0.16; aL = [0.05, 0.03]; aR = [0.05, -0.03]; y = -0.02; break;
       case 'draw': { const k = s2(3.2); tx = 1.0; aR = [-0.95 + k * 0.2, k * 0.25]; aL = [0.1, 0.2]; hx = -0.15; y = -0.05; break; }

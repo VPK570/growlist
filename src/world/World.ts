@@ -9,35 +9,31 @@ import { Farm, Kolam3D, Lamps, buildLanterns, bundPos, lanePos, shadow, trapAt }
 import { Batch, box, cyl, lathe, limb, rbox, sph } from './geo';
 import { G, leafMaterial, solidMaterial, swayDepth } from './glsl';
 import { buildFlowers, buildGrass, buildGround, buildLand, buildPond, buildScenery, paintGround, uFoot } from './island';
+import { buildDesk } from './desk';
+import { placeOf, placesOn, type Place, type PlaceId } from './places';
 import { BANYAN, BELL, FIELD, FLOOR, HORSES, HOUSE, KOLAM, KOLAM_R, LAND, NURSERY, POND, RX, RZ, SHED, TULASI, WELL, groundY, inField, walkable } from './map';
 import { Post, type Quality } from './post';
 import { DEFAULT_LOOK, Human, PAATTI, animCattle, animDog, animHen, makeCattle, makeDog, makeHen, makePeacock, makePlough, villager, type Beast, type Pose, type Tool } from './rigs';
 import { KEYS, Sky, SkyState, type KeyName } from './sky';
 
-export type Mode = 'intro' | 'home' | 'walk' | 'focus' | 'photo' | 'look' | 'scene';
+export type { PlaceId } from './places';
+export type Mode = 'intro' | 'home' | 'map' | 'focus' | 'photo' | 'look' | 'scene';
 export interface WorldState {
   params: SceneParams; frac: number; seed: number; lamps: boolean[]; look: Look; owned: ShopId[]; blooms: number;
   coloured: boolean; clockSky: boolean; reduce: boolean; quality: Quality;
   /** Today's farm job, for the work that follows a ticked task. */
   job?: CropDay;
+  /** The focus timer is paused or finished, so the farmer rests. */
+  resting?: boolean;
 }
-export type PlaceId = 'banyan' | 'pond' | 'thinnai' | 'well' | 'swing' | 'mango';
-export interface Place { id: PlaceId; name: string; line: string; at: [number, number, number]; face: number; pose: Pose; az: number; el: number; dist: number; needs?: ShopId; sound: string }
 const by = (x: number, z: number) => groundY(x, z);
-export const PLACES: Place[] = [
-  { id: 'banyan', name: 'Under the banyan', line: 'Shade, leaves, and the village bell', at: [BANYAN[0] + 1.55, by(BANYAN[0], BANYAN[1]) + 0.55, BANYAN[1] + 1.25], face: 0.75, pose: 'read', az: 0.95, el: 0.16, dist: 7, sound: 'leaves' },
-  { id: 'pond', name: 'By the lotus pond', line: 'Slow water and the edge of the sky', at: [POND.x - 2.4, 0.12, POND.z - POND.rz - 0.15], face: 0.3, pose: 'read', az: 0.62, el: 0.15, dist: 7.6, sound: 'water' },
-  { id: 'thinnai', name: 'On the thinnai', line: 'The front bench, with Paatti nearby', at: [HOUSE[0] + 2.4, 1.14, HOUSE[1] + 3.0], face: 0, pose: 'read', az: 0.36, el: 0.1, dist: 6.6, sound: 'yard' },
-  { id: 'well', name: 'At the well', line: 'Birdsong and a creaking rope', at: [WELL[0] - 2.7, 0.16, WELL[1] + 1.5], face: -0.5, pose: 'read', az: -0.55, el: 0.17, dist: 7.2, sound: 'birds' },
-  { id: 'swing', name: 'On the banyan swing', line: 'Back and forth, back and forth', at: [BANYAN[0] + 3.3, 1.2, BANYAN[1] + 1.2], face: 0.9, pose: 'swing', az: 1.0, el: 0.12, dist: 6.6, needs: 'swing', sound: 'leaves' },
-  { id: 'mango', name: 'In the mango grove', line: 'Your own quiet island', at: [LAND.x + 0.8, by(LAND.x + 0.8, LAND.z) + 0.05, LAND.z + 0.4], face: -0.9, pose: 'read', az: -0.8, el: 0.16, dist: 8, needs: 'land', sound: 'birds' },
-];
 
-export interface Spot { id: string; label: string; x: number; z: number; r: number; index?: number }
 type Shot = { t: THREE.Vector3 | [number, number, number]; az: number; el: number; dist: number; fov?: number; blur?: number };
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const KEYNUMS = Object.keys(EMPTY) as (keyof SceneParams)[];
+/** Where the farmer stands for photos, with the field and the house behind them. */
+const PHOTO = { x: -1.5, z: 7.3, az: 0.3 };
 const HOME: Shot = { t: [0.6, 1.6, 0], az: 0.3, el: 0.31, dist: 42, fov: 38 };
 
 interface Actor { h: Human; path: THREE.Vector3[]; then?: () => void; speed: number }
@@ -58,11 +54,11 @@ export class World {
   private inset = { x: 0, y: 0 }; private insetTo = { x: 0, y: 0 }; zoomK = 1;
   // scripts
   private tweens: { t: number; d: number; f: (k: number) => void; r: () => void }[] = []; private fast = false; private skyOver: { key: KeyName; k: number } | null = null; private skyTmp = new SkyState(); private rain = 0; private festival = 0; private festivalTo = 0; private kolamTo = 0; private sparkle = 0;
-  focusRain = false; focusNight = false; private place: Place | null = null;
+  focusRain = false; focusNight = false; private place: Place | null = null; private desk!: THREE.Mesh; private lap!: THREE.Mesh; private seated = false; private trip = 0; private boxes = { l: 0, r: 0, t: 0, b: 0 };
   // input
-  private keys = new Set<string>(); private drag: { x: number; y: number; moved: number; id: number } | null = null; private ray = new THREE.Raycaster(); private picks: THREE.Mesh[] = []; private lampPicks: THREE.Mesh[] = []; private mouse = new THREE.Vector2(9, 9); private hoverId = ''; private spotId = ''; private ring: THREE.Mesh; stick = { x: 0, y: 0 };
-  on: { hover?: (s: { id: string; label: string; x: number; y: number; index?: number } | null) => void; pick?: (id: string, index?: number) => void; spot?: (s: Spot | null) => void; sfx?: (n: string, v?: number) => void; frame?: (ms: number) => void } = {};
-  private ro: ResizeObserver; private lantern = new THREE.PointLight('#ffb05a', 0, 9, 1.6); private ambient = 0; private aiWait = 2; private dead = false;
+  private drag: { x: number; y: number; moved: number; id: number } | null = null; private ray = new THREE.Raycaster(); private picks: THREE.Mesh[] = []; private lampPicks: THREE.Mesh[] = []; private mouse = new THREE.Vector2(9, 9); private hoverId = '';
+  on: { hover?: (s: { id: string; label: string; x: number; y: number; index?: number } | null) => void; pick?: (id: string, index?: number) => void; sfx?: (n: string, v?: number) => void; frame?: (ms: number) => void } = {};
+  private ro: ResizeObserver; private lantern = new THREE.PointLight('#ffb05a', 0, 9, 1.6); private aiWait = 2; private dead = false;
 
   constructor(private canvas: HTMLCanvasElement, look: Look = DEFAULT_LOOK) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -83,7 +79,8 @@ export class World {
     const land = new THREE.Group(), l1 = new Batch(), l2 = new Batch(); buildLand(l1, l2); add(l1, solid, land); add(l2, leaf, land); land.add(buildGrass(paint, 4200, true)); land.visible = false; this.scene.add(land); this.owned.land = land;
     const lan = add(buildLanterns(), solid); lan.visible = false; this.owned.lanterns = lan;
     this.buildSwing(solid); this.owned.swing = this.swing; this.buildBell(solid);
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffc21a', transparent: true, opacity: 0, depthWrite: false })); this.scene.add(this.ring);
+
+    this.desk = add(buildDesk(), solid); this.lap = add(buildDesk(true), solid); this.desk.visible = this.lap.visible = false;
 
     // people and animals
     this.me = { h: new Human(look), path: [], speed: 3.1 }; this.me.h.pos.set(KOLAM[0] + 3.4, 0, KOLAM[1] + 2.6); this.me.h.heading = 0.4; this.scene.add(this.me.h.root);
@@ -109,7 +106,7 @@ export class World {
     this.renderer.setRenderTarget(null); if (this.dead) return; Object.assign(this.now, this.want, { t: this.want.t.clone() }); this.inset = { ...this.insetTo };
     await new Promise<void>((r) => { let n = 0; this.renderer.setAnimationLoop((t) => { this.tick(t); if (++n === 2) r(); }); });
   }
-  dispose() { this.dead = true; this.renderer.setAnimationLoop(null); this.ro.disconnect(); this.unbind?.(); this.renderer.dispose(); }
+  dispose() { this.dead = true; this.renderer.setAnimationLoop(null); this.ro.disconnect(); this.renderer.dispose(); }
 
   // ---------- building ----------
   private buildSwing(m: THREE.Material) {
@@ -126,6 +123,7 @@ export class World {
     mk('banyan', 'Banyan: start a focus session', [BANYAN[0], 4.6, BANYAN[1]], [8, 7, 7]); mk('well', 'The well', [WELL[0], 1.4, WELL[1]], [3.4, 3, 3.4]); mk('bell', 'Ring the bell', [BELL[0], 1.5, BELL[1]], [2.2, 3, 1.4]);
     mk('bulls', 'Say hello to the bullocks', [SHED[0], 1.2, SHED[1] + 0.9], [4.6, 2.6, 2.6]); mk('pond', 'Lotus pond: a quiet place to focus', [POND.x, 0, POND.z], [8.4, 0.7, 4.6]); mk('horses', 'Ayyanar’s horses, guarding the farm', [HORSES[0], 1.4, HORSES[1]], [3.4, 3, 2]);
     mk('field', 'Your field', [FIELD.x, 0.3, FIELD.z], [FIELD.w, 0.9, FIELD.d]); mk('nursery', 'Nursery bed', [NURSERY.x, 0.2, NURSERY.z], [NURSERY.w, 0.6, NURSERY.d]); mk('floor', 'Threshing floor', [FLOOR[0], 0.3, FLOOR[1]], [5.4, 0.7, 5.4]); mk('tulasi', 'Tulasi plant', [TULASI[0], 1, TULASI[1]], [1.3, 2.2, 1.3]);
+    mk('dog', 'Pet the dog', [0, 0, 0], [1.6, 1.6, 1.6]); mk('peacock', 'Greet the peacock', this.peacock.root.position.toArray(), [2, 2.6, 2]); mk('cow', 'Pet the cow', [6, 1.2, -10.2], [4, 2.4, 3]);
     for (let i = 0; i < this.lamps.max; i++) { const m = new THREE.Mesh(sph(0.42, 8, 6), new THREE.MeshBasicMaterial({ visible: false })); m.userData = { id: 'lamp', index: i }; this.scene.add(m); this.lampPicks.push(m); }
   }
 
@@ -136,6 +134,7 @@ export class World {
     if (this.mode !== 'scene') { this.goal = this.shown ?? s.params; this.kolamTo = s.frac; if (!prev || prev.seed !== s.seed) this.kolam.set(s.seed); this.lamps.set(s.lamps); }
     this.lamps.pos.forEach((p, i) => this.lampPicks[i].position.copy(p).setY(0.3)); this.lampPicks.forEach((m, i) => (m.visible = i < this.lamps.n));
     for (const k of ['hens', 'dog', 'peacock', 'lanterns', 'swing', 'cattle']) this.owned[k].visible = s.owned.includes(k as ShopId);
+    for (const m of this.picks) { const k = ({ dog: 'dog', peacock: 'peacock', cow: 'cattle' } as Record<string, ShopId>)[m.userData.id]; if (k) m.visible = s.owned.includes(k); }
     if (s.owned.includes('land') && !this.owned.land.visible) { this.owned.land.visible = true; this.landRise = first || snap ? 1 : 0; if (!first && !snap) this.showLand(); }
     if (!prev || prev.quality !== s.quality) { this.post.quality = s.quality; this.sky.sun.shadow.mapSize.setScalar(s.quality === 'full' ? 4096 : s.quality === 'balanced' ? 2048 : 1024); this.sky.sun.shadow.map?.dispose(); this.sky.sun.shadow.map = null; this.resize(); }
     if (first || snap || s.reduce) { if (this.mode !== 'scene' || first || snap) this.cur = { ...(this.shown ?? s.params) }; this.farm.flow = s.params.water > 0.2 ? 1 : 0; this.kolam.progress.value = s.frac; this.bloomNow = this.bloomTarget(); }
@@ -143,24 +142,62 @@ export class World {
   private bloomTarget() { const n = this.flowers.spots.length; return this.st.owned.includes('flowers') ? n : Math.min(n, this.st.blooms * 3); }
   /** Shows another day of the crop without changing anything. */
   preview(p: SceneParams | null) { this.shown = p; this.goal = p ?? this.st.params; this.rate = p ? 6 : 2.4; }
-  setInset(l: number, r: number, t: number, b: number) { this.insetTo = { x: (l - r) / 2, y: (t - b) / 2 }; }
+  setInset(l: number, r: number, t: number, b: number) { this.boxes = { l, r, t, b }; if (this.mode === 'map') this.setWant(this.mapShot()); this.insetTo = { x: (l - r) / 2, y: (t - b) / 2 }; }
 
-  setMode(m: Mode, place?: PlaceId) {
-    const from = this.mode; this.mode = m; this.follow = null; this.camLag = 2.6; this.zoomK = 1; const h = this.me.h; h.look = null; this.stopWork(); h.tool = 'none'; this.orbit = 0; this.place = null;
+  /** The whole farm from above, turned on its side when the window is tall. */
+  private mapShot(): Shot {
+    const { l, r, t, b } = this.boxes, W = this.canvas.clientWidth || innerWidth, H = this.canvas.clientHeight || innerHeight, w = Math.max(80, W - l - r), h = Math.max(80, H - t - b), land = !!this.st?.owned.includes('land'), tall = h > w * 1.1;
+    const x0 = -RX - 1, x1 = land ? LAND.x + LAND.r + 1 : RX + 1, along = x1 - x0, across = RZ * 2 + 4, fov = 32, k = 2 * Math.tan((fov * Math.PI) / 360);
+    return { t: [(x0 + x1) / 2, 0, 0], az: tall ? Math.PI / 2 : 0, el: 1.36, fov, dist: Math.max(((tall ? along : across) * H) / h, ((tall ? across : along) * H) / w) / k + 6 };
+  }
+  /** Where each focus place is on the screen once the camera is above the farm, in pixels of the canvas. */
+  mapPlaces(): { id: PlaceId; x: number; y: number }[] {
+    const s = this.mapShot(), { l, r, t, b } = this.boxes, W = this.canvas.clientWidth, H = this.canvas.clientHeight, c = new THREE.PerspectiveCamera(s.fov, W / Math.max(1, H), 0.3, 900), at = new THREE.Vector3(...(s.t as [number, number, number])), ce = Math.cos(s.el);
+    c.position.set(at.x + Math.sin(s.az) * ce * s.dist, Math.sin(s.el) * s.dist, at.z + Math.cos(s.az) * ce * s.dist); c.lookAt(at); c.setViewOffset(W, H, -(l - r) / 2, -(t - b) / 2, W, H); c.updateMatrixWorld();
+    return placesOn(this.st?.owned ?? []).map((p) => { const v = new THREE.Vector3(...p.at).project(c); return { id: p.id, x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H }; });
+  }
+
+  /** Walks the farmer to a focus place and sits them at the desk. `there` skips the walk. */
+  private goSit(p: Place, there: boolean) {
+    const h = this.me.h, trip = ++this.trip, close: Shot = { t: [p.at[0], p.at[1] + 0.8, p.at[2]], az: p.az, el: p.el, dist: p.dist * (this.camera.aspect < 0.8 ? 1.25 : 1), fov: 34, blur: 0.9 };
+    const sit = () => {
+      if (trip !== this.trip) return; this.follow = null; this.me.path = []; h.pos.set(...p.at); h.heading = p.face; h.speed = 0; this.seated = true; this.settleSeat(); this.setWant(close); this.camLag = 1.5;
+      const lap = p.pose === 'lap', d = lap ? this.lap : this.desk; d.visible = true; d.position.copy(h.pos); d.rotation.set(0, p.face, 0);
+    };
+    const start = this.freeNear(h.pos.x, h.pos.z), path = there || this.st.reduce ? [] : this.route(start.x, start.z, p.at[0], p.at[2]);
+    if (!path.length) { h.root.rotation.y = p.face; sit(); return; }
+    if (!walkable(h.pos.x, h.pos.z, true)) path.unshift(new THREE.Vector3(start.x, 0, start.z));
+    let long = 0, from = h.pos; for (const q of path) { long += Math.hypot(q.x - from.x, q.z - from.z); from = q; }
+    this.me.path = path; this.me.speed = clamp(long / 9, 3, 6.5);
+    this.setWant({ t: h.pos.clone().setY(h.pos.y + 1), az: p.az, el: 0.36, dist: 13, fov: 36, blur: 0.4 }); this.camLag = 2.2; this.follow = () => new THREE.Vector3(h.pos.x, h.pos.y + 1, h.pos.z);
+    this.me.then = () => {
+      if (trip !== this.trip) return; const a = h.pos.clone(), b = new THREE.Vector3(...p.at); h.heading = Math.atan2(b.x - a.x, b.z - a.z);
+      void this.tween(clamp(a.distanceTo(b) / 3, 0.3, 0.8), (k) => { if (trip !== this.trip) return; h.pose = 'walk'; h.pos.lerpVectors(a, b, k); h.pos.y += Math.sin(k * Math.PI) * 0.25; }).then(sit);
+    };
+  }
+  /** What the farmer does at the desk: writes, reads for a while, and rests when the timer does. */
+  private settleSeat() {
+    const p = this.place, h = this.me.h; if (!p || !this.seated) return; const lap = p.pose === 'lap';
+    h.pose = this.st.resting ? (lap ? 'swing' : 'sit') : lap ? 'lap' : this.time % 34 > 22 ? 'study' : 'write'; h.tool = h.pose === 'write' || h.pose === 'lap' ? 'pen' : 'none';
+  }
+
+  setMode(m: Mode, place?: PlaceId, there = false) {
+    const from = this.mode; this.mode = m; this.follow = null; this.camLag = 2.6; this.zoomK = 1; const h = this.me.h; h.look = null; this.stopWork(); h.tool = 'none'; this.orbit = 0; this.place = null; this.trip++; this.seated = false; this.desk.visible = this.lap.visible = false; this.me.then = undefined; if (from === 'focus' || m === 'map' || m === 'photo') { this.me.path = []; h.pose = 'idle'; h.speed = 0; }
     if (from === 'focus') { h.pose = 'idle'; const p = this.freeNear(h.pos.x, h.pos.z); h.pos.set(p.x, by(p.x, p.z), p.z); this.focusRain = this.focusNight = false; }
-    if (m === 'home' || m === 'photo') { if (m === 'home') this.setWant(HOME); this.aiWait = 1.5; }
+    if (m === 'home') { this.setWant(HOME); this.aiWait = 1.5; }
+    if (m === 'map') this.setWant(this.mapShot());
+    if (m === 'photo') { h.pos.set(PHOTO.x, by(PHOTO.x, PHOTO.z), PHOTO.z); h.heading = PHOTO.az; h.root.rotation.y = PHOTO.az; this.setWant({ t: [PHOTO.x, h.pos.y + 1.25, PHOTO.z], az: PHOTO.az, el: 0.15, dist: 7.5, fov: 38, blur: 0.25 }); }
     if (m === 'intro') { this.setWant({ t: [2, 1.4, 0], az: 0.62, el: 0.17, dist: 40, fov: 38 }); this.orbit = 0.028; }
     if (m === 'look') { h.pos.set(KOLAM[0] + 0.2, 0.05, KOLAM[1] + 4.3); h.heading = 0.35; h.pose = 'idle'; this.me.path = []; this.setWant({ t: [KOLAM[0] + 0.2, 1.35, KOLAM[1] + 4.3], az: 0.4, el: 0.1, dist: 6.4, fov: 32, blur: 0.8 }); this.camLag = 3.4; }
-    if (m === 'walk') { this.me.path = []; if (h.pos.y > 0.9 || !walkable(h.pos.x, h.pos.z, true)) { const p = this.freeNear(h.pos.x, h.pos.z); h.pos.set(p.x, by(p.x, p.z), p.z); } h.pose = 'idle'; this.want.az = this.now.az; this.want.el = 0.3; this.want.dist = 9.5; this.want.fov = 46; this.want.blur = 0.35; this.camLag = 4.5; }
-    if (m === 'focus' && place) {
-      const p = PLACES.find((x) => x.id === place)!; this.place = p; this.me.path = []; h.pos.set(...p.at); h.heading = p.face; h.root.rotation.y = p.face; h.pose = p.pose; h.tool = p.pose === 'read' ? 'book' : 'none';
-      this.setWant({ t: [p.at[0], p.at[1] + 0.95, p.at[2]], az: p.az, el: p.el, dist: p.dist, fov: 34, blur: 0.9 }); this.camLag = 1.5; this.orbit = 0;
-    }
-    if (m !== 'walk' && this.spotId) { this.spotId = ''; this.on.spot?.(null); }
+    if (m === 'focus' && place) { this.place = placeOf(place); this.goSit(this.place, there); }
     this.canvas.style.cursor = 'grab';
   }
   private setWant(s: Shot) { const t = Array.isArray(s.t) ? new THREE.Vector3(...s.t) : s.t; Object.assign(this.want, { az: s.az, el: s.el, dist: s.dist, fov: s.fov ?? 36, blur: s.blur ?? 0 }); this.want.t.copy(t); while (this.now.az - this.want.az > Math.PI) this.now.az -= Math.PI * 2; while (this.now.az - this.want.az < -Math.PI) this.now.az += Math.PI * 2; }
-  zoom(d: number) { this.zoomK = clamp(this.zoomK * (d > 0 ? 0.82 : 1 / 0.82), this.mode === 'walk' ? 0.45 : 0.34, 1.7); }
+  zoom(d: number) { this.zoomK = clamp(this.zoomK * (d > 0 ? 0.82 : 1 / 0.82), 0.34, this.maxZoom); }
+  /** Views the person cannot turn or zoom. */
+  private get fixedView() { return this.mode === 'scene' || this.mode === 'intro' || this.mode === 'map'; }
+  /** Photos start close to the farmer, so there is more room to step back. */
+  private get maxZoom() { return this.mode === 'photo' ? 4.5 : 1.7; }
 
   // ---------- scripts ----------
   skip() { this.fast = true; for (const t of this.tweens.splice(0)) { t.f(1); t.r(); } if (this.tweenCam) { const c = this.tweenCam; this.tweenCam = null; Object.assign(this.now, c.to, { t: c.to.t.clone() }); c.done(); } }
@@ -355,7 +392,8 @@ export class World {
   setLookNow(l: Look) { this.me.h.setLook(l); this.st = { ...this.st, look: l }; }
   setPose(p: Pose) { this.me.h.pose = p; }
 
-  async capture(): Promise<Blob | null> { this.render(); return new Promise((r) => this.canvas.toBlob(r, 'image/png')); }
+  /** Saves what is on the screen. `paint` gets the fresh frame and can return a copy with words on it. */
+  async capture(paint?: (frame: HTMLCanvasElement) => HTMLCanvasElement): Promise<Blob | null> { this.render(); const c = paint?.(this.canvas) ?? this.canvas; return new Promise((r) => c.toBlob(r, 'image/png')); }
 
   // ---------- walking ----------
   private freeNear(x: number, z: number) { for (let r = 0; r < 8; r += 0.4) for (let a = 0; a < 6.28; a += 0.5) { const X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; if (walkable(X, Z, !!this.st?.owned.includes('land'))) return { x: X, z: Z }; } return { x: KOLAM[0] + 3.5, z: KOLAM[1] + 3 }; }
@@ -366,52 +404,32 @@ export class World {
       for (let di = -1; di < 2; di++) for (let dj = -1; dj < 2; dj++) { if (!di && !dj) continue; const a = i + di, c = j + dj; if (!ok(a, c) || (di && dj && (!ok(i, c) || !ok(a, j)))) continue; const w = cost.get(k)! + Math.hypot(di, dj) * (inField(ox + a * S, oz + c * S, 0.3) ? 2.4 : 1); if (w < (cost.get(id(a, c)) ?? 1e9)) { cost.set(id(a, c), w); from.set(id(a, c), k); open.push([w + Math.hypot(a - e[0], c - e[1]), a, c]); } } }
     if (!found) return []; const out: THREE.Vector3[] = []; let k = id(...e); while (from.has(k)) { out.push(new THREE.Vector3(ox + (k % W) * S, 0, oz + Math.floor(k / W) * S)); k = from.get(k)!; } out.reverse(); out.push(new THREE.Vector3(g.x, 0, g.z)); return out.filter((_, i) => i % 2 === 0 || i === out.length - 1);
   }
-  spots(): Spot[] {
-    const o = this.st?.owned ?? []; const s: Spot[] = this.lamps.pos.map((p, i) => ({ id: 'lamp', index: i, label: '', x: p.x, z: p.z, r: 1.1 }));
-    s.push({ id: 'paatti', label: 'Talk to Paatti', x: HOUSE[0] - 2.2, z: HOUSE[1] + 5.2, r: 1.7 }, { id: 'house', label: 'Open the shop', x: HOUSE[0], z: HOUSE[1] + 5, r: 1.5 }, { id: 'focus:thinnai', label: 'Sit on the thinnai and focus', x: HOUSE[0] + 2.5, z: HOUSE[1] + 5, r: 1.4 }, { id: 'focus:banyan', label: 'Sit under the banyan and focus', x: BANYAN[0] + 2, z: BANYAN[1] + 1.6, r: 2.2 }, { id: 'focus:pond', label: 'Sit by the pond and focus', x: POND.x - 2.4, z: POND.z - 3, r: 1.7 }, { id: 'focus:well', label: 'Sit by the well and focus', x: WELL[0] - 2, z: WELL[1] + 1.6, r: 1.9 }, { id: 'bell', label: 'Ring the bell', x: BELL[0], z: BELL[1], r: 1.9 }, { id: 'bulls', label: 'Pet the bullocks', x: SHED[0], z: SHED[1] + 2.9, r: 2.4 }, { id: 'horses', label: 'Look at the guardian horses', x: HORSES[0], z: HORSES[1] - 1, r: 2.4 });
-    if (o.includes('peacock')) s.push({ id: 'peacock', label: 'Greet the peacock', x: this.peacock.root.position.x, z: this.peacock.root.position.z, r: 1.7 }); if (o.includes('dog')) s.push({ id: 'dog', label: 'Pet the dog', x: this.dog.root.position.x, z: this.dog.root.position.z, r: 1.1 }); if (o.includes('cattle')) s.push({ id: 'cow', label: 'Pet the cow', x: 5.8, z: -9.4, r: 2 }); if (o.includes('land')) s.push({ id: 'focus:mango', label: 'Sit in the mango grove and focus', x: LAND.x + 0.8, z: LAND.z + 0.4, r: 2.2 });
-    if (o.includes('swing')) s.push({ id: 'focus:swing', label: 'Take the swing and focus', x: BANYAN[0] + 3.4, z: BANYAN[1] + 2.2, r: 1.5 }); return s;
-  }
   /** Small answers from the world when the farmer touches something. */
   act(id: string) {
-    const h = this.me.h; const hold = (p: Pose, s: number) => { h.pose = p; this.aiWait = s; this.actT = s; };
+    const h = this.me.h; const hold = (p: Pose, s: number) => { this.me.path = []; h.pose = p; this.aiWait = s; };
     if (id === 'bell') { this.ringBell(); hold('wave', 1); } if (id === 'peacock') { this.fanAmt = 2; this.on.sfx?.('peacock'); hold('cheer', 1.4); } if (id === 'dog') { this.on.sfx?.('dog'); hold('pet', 1.8); this.hearts(this.dog.root.position); } if (id === 'bulls' || id === 'cow') { this.on.sfx?.('moo'); hold('pet', 1.8); this.hearts(id === 'cow' ? this.cow.root.position : this.team.position); } if (id === 'horses') hold('wave', 1.6); if (id === 'well') { this.on.sfx?.('drop'); }
   }
-  private actT = 0;
   private hearts(p: THREE.Vector3) { this.burst.emit(1, [p.x, p.y + 1.8, p.z], 12, { spread: 0.7, speed: 0.4, up: 1.3, life: 1.6, size: 0.2, cols: ['#ff7a9a', '#ffc21a'] }); }
 
   // ---------- input ----------
-  private unbind?: () => void;
   private bindInput() {
-    const c = this.canvas, wn = window; const pt = (e: PointerEvent) => { const r = c.getBoundingClientRect(); this.mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); };
-    const typing = () => { const a = document.activeElement; return !!a && /INPUT|TEXTAREA|SELECT/.test(a.tagName); };
+    const c = this.canvas; const pt = (e: PointerEvent) => { const r = c.getBoundingClientRect(); this.mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); };
     const down = (e: PointerEvent) => { pt(e); this.drag = { x: e.clientX, y: e.clientY, moved: 0, id: e.pointerId }; c.setPointerCapture(e.pointerId); c.style.cursor = 'grabbing'; };
-    const move = (e: PointerEvent) => { pt(e); const d = this.drag; if (!d || d.id !== e.pointerId) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY; d.moved += Math.abs(dx) + Math.abs(dy); if (this.mode === 'scene' || this.mode === 'intro') return; this.want.az -= dx * 0.0052; const lim = this.mode === 'walk' ? [0.02, 1.2] : this.mode === 'focus' ? [0.02, 0.8] : [0.1, 1.25]; this.want.el = clamp(this.want.el + dy * 0.0042, lim[0], lim[1]); if (this.tweenCam) { this.tweenCam.done(); this.tweenCam = null; } };
+    const move = (e: PointerEvent) => { pt(e); const d = this.drag; if (!d || d.id !== e.pointerId) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY; d.moved += Math.abs(dx) + Math.abs(dy); if (this.fixedView) return; this.want.az -= dx * 0.0052; const lim = this.mode === 'focus' ? [0.02, 0.8] : [0.1, 1.25]; this.want.el = clamp(this.want.el + dy * 0.0042, lim[0], lim[1]); if (this.tweenCam) { this.tweenCam.done(); this.tweenCam = null; } };
     const upp = () => { const d = this.drag; this.drag = null; c.style.cursor = this.hoverId ? 'pointer' : 'grab'; if (d && d.moved < 7) this.click(); };
-    const wheel = (e: WheelEvent) => { e.preventDefault(); if (this.mode !== 'scene' && this.mode !== 'intro') this.zoomK = clamp(this.zoomK * Math.exp(e.deltaY * 0.0011), this.mode === 'walk' ? 0.45 : 0.34, 1.7); };
-    const kd = (e: KeyboardEvent) => { if (!typing()) this.keys.add(e.code); }, ku = (e: KeyboardEvent) => this.keys.delete(e.code), leave = () => { this.mouse.set(9, 9); }, blur = () => this.keys.clear();
-    c.addEventListener('pointerdown', down); c.addEventListener('pointermove', move); c.addEventListener('pointerup', upp); c.addEventListener('pointercancel', () => (this.drag = null)); c.addEventListener('pointerleave', leave); c.addEventListener('wheel', wheel, { passive: false }); wn.addEventListener('keydown', kd); wn.addEventListener('keyup', ku); wn.addEventListener('blur', blur);
-    this.unbind = () => { wn.removeEventListener('keydown', kd); wn.removeEventListener('keyup', ku); wn.removeEventListener('blur', blur); };
+    const wheel = (e: WheelEvent) => { e.preventDefault(); if (!this.fixedView) this.zoomK = clamp(this.zoomK * Math.exp(e.deltaY * 0.0011), 0.34, this.maxZoom); };
+    const leave = () => { this.mouse.set(9, 9); };
+    c.addEventListener('pointerdown', down); c.addEventListener('pointermove', move); c.addEventListener('pointerup', upp); c.addEventListener('pointercancel', () => (this.drag = null)); c.addEventListener('pointerleave', leave); c.addEventListener('wheel', wheel, { passive: false });
   }
-  private hit() { if (Math.abs(this.mouse.x) > 1 || Math.abs(this.mouse.y) > 1) return null; this.ray.setFromCamera(this.mouse, this.camera); const a = this.ray.intersectObjects(this.lampPicks.filter((m) => m.visible), false)[0]; return a ?? this.ray.intersectObjects(this.picks, false)[0] ?? null; }
+  private hit() { if (Math.abs(this.mouse.x) > 1 || Math.abs(this.mouse.y) > 1) return null; this.ray.setFromCamera(this.mouse, this.camera); const a = this.ray.intersectObjects(this.lampPicks.filter((m) => m.visible), false)[0]; return a ?? this.ray.intersectObjects(this.picks.filter((m) => m.visible), false)[0] ?? null; }
   private click() {
-    if (this.mode === 'walk') { this.ray.setFromCamera(this.mouse, this.camera); const p = new THREE.Vector3(); const hit = this.hit(); const pl = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.05), p); const q = hit && hit.object.userData.id !== 'field' ? hit.object.position : pl; if (q) { const r = this.route(this.me.h.pos.x, this.me.h.pos.z, q.x, q.z); this.me.path = r; const e = r.at(-1); if (e) { this.ring.position.set(e.x, by(e.x, e.z) + 0.07, e.z); (this.ring.material as THREE.MeshBasicMaterial).opacity = 0.95; } } return; }
     if (this.mode !== 'home') return; const h = this.hit(); if (h) { const { id, index } = h.object.userData; this.act(id); this.on.pick?.(id, index); }
   }
-  interact() { const s = this.near(); if (!s) return; this.act(s.id); this.on.pick?.(s.id, s.index); }
-  private near(): Spot | null { const p = this.me.h.pos; let b: Spot | null = null, bd = 1; for (const s of this.spots()) { const d = Math.hypot(p.x - s.x, p.z - s.z) / s.r; if (d < bd) { bd = d; b = s; } } return b; }
 
   // ---------- frame ----------
   private move(a: Actor, dt: number) {
-    const h = a.h; if (!a.path.length) return false; const t = a.path[0], dx = t.x - h.pos.x, dz = t.z - h.pos.z, d = Math.hypot(dx, dz), step = a.speed * dt; h.heading = Math.atan2(dx, dz); h.pose = 'walk'; h.speed = 1;
+    const h = a.h; if (!a.path.length) return false; const t = a.path[0], dx = t.x - h.pos.x, dz = t.z - h.pos.z, d = Math.hypot(dx, dz), step = a.speed * dt; h.heading = Math.atan2(dx, dz); h.pose = 'walk'; h.speed = a.speed / 3.1;
     if (d <= step) { h.pos.x = t.x; h.pos.z = t.z; a.path.shift(); if (!a.path.length) { h.pose = 'idle'; h.speed = 0; const f = a.then; a.then = undefined; f?.(); } } else { h.pos.x += (dx / d) * step; h.pos.z += (dz / d) * step; } h.pos.y = lerp(h.pos.y, by(h.pos.x, h.pos.z), Math.min(1, dt * 14)); return true;
-  }
-  private walkInput(dt: number) {
-    const h = this.me.h, k = this.keys; let x = this.stick.x + (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0), z = this.stick.y + (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0); const L = Math.hypot(x, z); this.actT -= dt;
-    if (L > 0.12) { this.actT = 0; this.me.path = []; x /= Math.max(1, L); z /= Math.max(1, L); const a = this.now.az, vx = x * Math.cos(a) + z * Math.sin(a), vz = -x * Math.sin(a) + z * Math.cos(a), run = k.has('ShiftLeft') || k.has('ShiftRight') ? 1.75 : 1, sp = 4.3 * run * dt, land = this.st.owned.includes('land'); const nx = h.pos.x + vx * sp, nz = h.pos.z + vz * sp; if (walkable(nx, nz, land)) { h.pos.x = nx; h.pos.z = nz; } else if (walkable(nx, h.pos.z, land)) h.pos.x = nx; else if (walkable(h.pos.x, nz, land)) h.pos.z = nz; h.heading = Math.atan2(vx, vz); h.pose = 'walk'; h.speed = run; h.pos.y = lerp(h.pos.y, by(h.pos.x, h.pos.z), Math.min(1, dt * 14)); if (!this.drag) this.want.az -= x * dt * 0.55; }
-    else if (!this.move(this.me, dt)) { if (this.actT <= 0) h.pose = 'idle'; h.speed = 0; }
-    this.want.t.set(h.pos.x, h.pos.y + 1.55, h.pos.z); const s = this.near(), id = s ? s.id + (s.index ?? '') : ''; if (id !== this.spotId) { this.spotId = id; this.on.spot?.(s); }
-    if (h.pose === 'walk') { this.ambient += dt * h.speed; if (this.ambient > 0.34) { this.ambient = 0; this.on.sfx?.(inField(h.pos.x, h.pos.z) ? (this.cur.water > 0.1 ? 'splash' : 'rustle') : 'step'); if (inField(h.pos.x, h.pos.z) && this.cur.water > 0.1) this.burst.emit(3, [h.pos.x, 0.2, h.pos.z], 5, { spread: 0.25, speed: 0.9, up: 1.6, life: 0.5, size: 0.09, cols: ['#c8f0f4'], g: 7 }); } }
   }
   private idleLife(dt: number) {
     const a = this.me; if (this.work(dt)) return; if (this.move(a, dt)) return; this.aiWait -= dt; if (this.aiWait > 0) return; const stops: [number, number, Pose, Tool, number][] = [[KOLAM[0] + 3.4, KOLAM[1] + 2.4, 'idle', 'none', 1.2], [FIELD.x - 5, FIELD.z + 6.4, 'inspect', 'none', 3], [FLOOR[0] - 1, FLOOR[1] + 0.4, 'sweep', 'broom', 0], [SHED[0] + 0.3, SHED[1] + 3, 'pet', 'none', 3], [POND.x - 2, POND.z - 3.6, 'idle', 'none', 0], [TULASI[0] - 0.9, TULASI[1] + 0.9, 'water', 'pot', 2.2]]; const s = stops[Math.floor(Math.random() * stops.length)]; a.h.tool = 'none'; a.path = this.route(a.h.pos.x, a.h.pos.z, s[0], s[1]); a.speed = 2.4; a.then = () => { a.h.pose = s[2]; a.h.tool = s[3]; a.h.heading = s[4]; this.aiWait = 5 + Math.random() * 6; }; if (!a.path.length) this.aiWait = 3; else this.aiWait = 0.01;
@@ -419,7 +437,7 @@ export class World {
   private animals(dt: number) {
     this.bulls.forEach((b, i) => animCattle(b, dt, this.teamWalk, this.teamWalk ? 0 : 0.35 + 0.35 * Math.sin(this.time * 0.4 + i * 2))); if (this.owned.cattle.visible) { animCattle(this.cow, dt, 0, 0.6 + 0.4 * Math.sin(this.time * 0.35)); animCattle(this.calf, dt, 0, 0.2); }
     if (this.owned.hens.visible) for (const h of this.hens) { const p = h.b.root.position, d = Math.hypot(h.to.x - p.x, h.to.z - p.z); h.wait -= dt; let w = 0; if (d > 0.1 && h.wait < 0) { w = 1; const s = Math.min(d, dt * 1.3); p.x += ((h.to.x - p.x) / d) * s; p.z += ((h.to.z - p.z) / d) * s; h.b.root.rotation.y = Math.atan2(h.to.x - p.x, h.to.z - p.z); } else if (h.wait < -0.1) { h.wait = 1.5 + Math.random() * 4; for (let i = 0; i < 8; i++) { const x = -7.2 + Math.random() * 4.2 - 0.6, z = -5 + Math.random() * 9; if (walkable(x, z, false) && Math.hypot(x - KOLAM[0], z - KOLAM[1]) > 3.4) { h.to.set(x, 0, z); break; } } } p.y = by(p.x, p.z); animHen(h.b, dt, w); }
-    if (this.owned.dog.visible) { const p = this.dog.root.position, m = this.me.h.pos; const d = Math.hypot(m.x - p.x, m.z - p.z); let w = 0; if (d > 2) { w = Math.min(1.5, d / 3); const s = Math.min(d - 1.6, dt * 3.7 * w), nx = p.x + ((m.x - p.x) / d) * s, nz = p.z + ((m.z - p.z) / d) * s; if (d > 14) { p.x = m.x - 2; p.z = m.z + 0.5; } else if (walkable(nx, nz, true)) { p.x = nx; p.z = nz; } else { const a = Math.atan2(m.x - p.x, m.z - p.z) + 1.1; const qx = p.x + Math.sin(a) * s, qz = p.z + Math.cos(a) * s; if (walkable(qx, qz, true)) { p.x = qx; p.z = qz; } } } this.dog.root.rotation.y += Math.atan2(Math.sin(Math.atan2(m.x - p.x, m.z - p.z) - this.dog.root.rotation.y), Math.cos(Math.atan2(m.x - p.x, m.z - p.z) - this.dog.root.rotation.y)) * Math.min(1, dt * 7); p.y = by(p.x, p.z); animDog(this.dog, dt, w); }
+    if (this.owned.dog.visible) { const p = this.dog.root.position, m = this.me.h.pos; const d = Math.hypot(m.x - p.x, m.z - p.z); let w = 0; if (d > 2) { w = Math.min(1.5, d / 3); const s = Math.min(d - 1.6, dt * 3.7 * w), nx = p.x + ((m.x - p.x) / d) * s, nz = p.z + ((m.z - p.z) / d) * s; if (d > 14) { p.x = m.x - 2; p.z = m.z + 0.5; } else if (walkable(nx, nz, true)) { p.x = nx; p.z = nz; } else { const a = Math.atan2(m.x - p.x, m.z - p.z) + 1.1; const qx = p.x + Math.sin(a) * s, qz = p.z + Math.cos(a) * s; if (walkable(qx, qz, true)) { p.x = qx; p.z = qz; } } } this.dog.root.rotation.y += Math.atan2(Math.sin(Math.atan2(m.x - p.x, m.z - p.z) - this.dog.root.rotation.y), Math.cos(Math.atan2(m.x - p.x, m.z - p.z) - this.dog.root.rotation.y)) * Math.min(1, dt * 7); p.y = by(p.x, p.z); this.picks.find((x) => x.userData.id === 'dog')!.position.set(p.x, p.y + 0.6, p.z); animDog(this.dog, dt, w); }
     if (this.owned.peacock.visible) { this.fanAmt = Math.max(0, this.fanAmt - dt * 0.16); const f = this.peacock.fan, k = clamp(this.fanAmt * 2.4, 0, 1); f.scale.set(Math.max(0.001, lerp(f.scale.x, k, dt * 5)), Math.max(0.001, lerp(f.scale.y, k, dt * 5)), 1); f.visible = f.scale.x > 0.03; f.rotation.z = Math.sin(this.time * 9) * 0.014 * k; this.peacock.b.train.scale.setScalar(Math.max(0.01, 1 - f.scale.x)); this.peacock.b.head.rotation.y = Math.sin(this.time * 0.8) * 0.5; this.peacock.b.head.rotation.x = Math.sin(this.time * 2.1) * 0.07; }
   }
 
@@ -437,10 +455,10 @@ export class World {
     const kp = this.kolam.progress; kp.value = this.st.reduce ? this.kolamTo : kp.value + clamp(this.kolamTo - kp.value, -dt * 1.4, dt * 0.24); if (this.sparkle > 0 && kp.value < this.kolamTo - 0.004) { const p = this.kolam.tipAt(kp.value); this.burst.emit(1, [p.x, 0.12, p.z], 1, { spread: 0.05, speed: 0.4, up: 0.9, life: 0.7, size: 0.1, cols: ['#fff2c8', '#ffd27a'] }); } this.sparkle -= dt; if (this.st.frac >= 1 && this.st.coloured && this.mode !== 'scene') this.kolam.colour.value = lerp(this.kolam.colour.value, 1, dt * 1.5); else if (this.st.frac < 1 && this.mode !== 'scene') this.kolam.colour.value = 0;
     this.lamps.update(dt, this.time); if (this.owned.land.visible) this.owned.land.position.y = -26 * Math.pow(1 - this.landRise, 2.2); this.bloomNow = lerp(this.bloomNow, this.bloomTarget(), Math.min(1, dt * 1.2)); this.flowers.mesh.count = Math.round(this.bloomNow);
     // people
-    const h = this.me.h; if (this.mode === 'walk') this.walkInput(dt); else if (this.mode === 'home' && !this.st.reduce) this.idleLife(dt); else if (this.mode === 'scene') this.move(this.me, dt); uFoot.value.copy(h.pos);
-    const sw = Math.sin(this.time * 1.5) * (this.place?.id === 'swing' ? 0.36 : 0.05); this.swing.rotation.x = sw; if (this.place?.id === 'swing') { const L = 4.32, y = 5.55 - Math.cos(sw) * L, d = -Math.sin(sw) * L; h.pos.set(BANYAN[0] + 3.3 + Math.sin(0.9) * d, y - 0.62, BANYAN[1] + 1.2 + Math.cos(0.9) * d); h.root.rotation.x = 0; }
-    this.lantern.position.set(h.pos.x + Math.sin(h.heading + 0.5) * 1.1, h.pos.y + 1.7, h.pos.z + Math.cos(h.heading + 0.5) * 1.1); this.lantern.intensity = G.uNight.value * 7; h.update(dt); this.paatti.look = this.mode === 'walk' && h.pos.distanceTo(this.paatti.pos) < 9 ? h.pos.clone().setY(h.pos.y + 1.6) : null; this.paatti.update(dt); for (const c of this.crowd) if (c.h.root.visible) c.h.update(dt); this.animals(dt);
-    const acc = -Math.sin(this.bellA) * 26 - this.bellV * 0.9; this.bellV += acc * dt; this.bellA += this.bellV * dt; this.bell.rotation.x = this.bellA; const rm = this.ring.material as THREE.MeshBasicMaterial; rm.opacity = Math.max(0, rm.opacity - dt * 0.9); this.ring.scale.setScalar(1 + (1 - rm.opacity) * 0.3);
+    const h = this.me.h; if (this.mode === 'home' && !this.st.reduce) this.idleLife(dt); else if (this.mode === 'scene' || this.mode === 'focus') this.move(this.me, dt); uFoot.value.copy(h.pos); if (this.mode === 'focus') this.settleSeat(); h.look = this.mode === 'photo' ? this.camera.position : null;
+    const sw = Math.sin(this.time * 1.5) * (this.place?.id === 'swing' && this.seated ? (this.st.reduce ? 0 : 0.2) : 0.05); this.swing.rotation.x = sw; if (this.place?.id === 'swing' && this.seated) { const L = 4.32, y = 5.55 - Math.cos(sw) * L, d = -Math.sin(sw) * L; h.pos.set(BANYAN[0] + 3.3 + Math.sin(0.9) * d, y - 0.62, BANYAN[1] + 1.2 + Math.cos(0.9) * d); h.root.rotation.x = 0; this.lap.position.copy(h.pos); this.lap.position.y += 0.62; }
+    this.lantern.position.set(h.pos.x + Math.sin(h.heading + 0.5) * 1.1, h.pos.y + 1.7, h.pos.z + Math.cos(h.heading + 0.5) * 1.1); this.lantern.intensity = G.uNight.value * 7; h.update(dt); this.paatti.look = this.mode === 'focus' && h.pos.distanceTo(this.paatti.pos) < 9 ? h.pos.clone().setY(h.pos.y + 1.6) : null; this.paatti.update(dt); for (const c of this.crowd) if (c.h.root.visible) c.h.update(dt); this.animals(dt);
+    const acc = -Math.sin(this.bellA) * 26 - this.bellV * 0.9; this.bellV += acc * dt; this.bellA += this.bellV * dt; this.bell.rotation.x = this.bellA;
     this.air.update(dt, Math.max(this.rain, this.cur.flood * 0.55, this.mode === 'focus' && this.focusRain ? 0.55 : 0)); G.uStorm.value = Math.max(this.cur.flood * 0.8, this.air.rainAmt.value * 0.7);
     this.sky.state.lerp(this.skyTarget(), this.st.reduce ? 1 : 1 - Math.exp(-dt * (this.mode === 'scene' ? 2.4 : 1.5))); this.sky.update(this.scene, this.owned.land.visible ? 6 : 0);
     this.cameraStep(dt, run); if (!this.drag && this.mode === 'home') this.hover(); this.render();
@@ -458,8 +476,8 @@ export class World {
     const n = this.now, w = this.want; if (this.orbit) w.az += this.orbit * dt;
     if (this.tweenCam) { const c = this.tweenCam; c.t += run; const k = ease(Math.min(1, c.t / c.d)); n.t.lerpVectors(c.from.t, c.to.t, k); n.az = lerp(c.from.az, c.to.az, k); n.el = lerp(c.from.el, c.to.el, k); n.dist = lerp(c.from.dist, c.to.dist, k); n.fov = lerp(c.from.fov, c.to.fov, k); n.blur = lerp(c.from.blur, c.to.blur, k); if (c.t >= c.d) { this.tweenCam = null; c.done(); } }
     else { if (this.follow) w.t.copy(this.follow()); const k = this.st.reduce ? 1 : 1 - Math.exp(-dt * this.camLag), kr = this.st.reduce ? 1 : 1 - Math.exp(-dt * (this.drag ? 16 : this.camLag * 1.3)); n.t.lerp(w.t, k); n.az += (w.az - n.az) * kr; n.el += (w.el - n.el) * kr; n.dist += (w.dist * this.zoomK - n.dist) * k; n.fov += (w.fov - n.fov) * k; n.blur += (w.blur - n.blur) * k; }
-    const c = this.camera, ce = Math.cos(n.el), narrow = this.narrow(), D = n.dist * (this.mode === 'walk' || this.mode === 'focus' ? 1 : narrow); c.position.set(n.t.x + Math.sin(n.az) * ce * D, n.t.y + Math.sin(n.el) * D, n.t.z + Math.cos(n.az) * ce * D);
-    if (this.mode === 'walk') c.position.y = Math.max(c.position.y, by(c.position.x, c.position.z) + 0.5);
+    const c = this.camera, ce = Math.cos(n.el), narrow = this.narrow(), D = n.dist * (this.mode === 'map' || this.mode === 'focus' ? 1 : narrow); c.position.set(n.t.x + Math.sin(n.az) * ce * D, n.t.y + Math.sin(n.el) * D, n.t.z + Math.cos(n.az) * ce * D);
+    if (this.mode === 'photo') c.position.y = Math.max(c.position.y, by(c.position.x, c.position.z) + 0.5);
     if (this.shake > 0.002) { this.shake *= Math.exp(-dt * 1.8); c.position.x += (Math.random() - 0.5) * this.shake; c.position.y += (Math.random() - 0.5) * this.shake; }
     c.lookAt(n.t); c.fov = n.fov; const ik = 1 - Math.exp(-dt * 4); this.inset.x += (this.insetTo.x - this.inset.x) * ik; this.inset.y += (this.insetTo.y - this.inset.y) * ik; const { clientWidth: W, clientHeight: H } = this.canvas; c.aspect = W / Math.max(1, H); c.setViewOffset(W, H, -this.inset.x, -this.inset.y, W, H); c.updateMatrixWorld();
     const p = this.post; p.focus = D; p.blur = this.st.quality === 'light' ? 0 : n.blur; p.exposure = this.sky.state.exp; p.sat = this.sky.state.sat; const s = this.sky.dir.clone().multiplyScalar(300).add(c.position).project(c); p.sunUv.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5); const vis = s.z < 1 && Math.abs(s.x) < 1.6 && Math.abs(s.y) < 1.6; p.ray = vis ? 0.4 * (1 - G.uNight.value * 0.8) * (1 - G.uStorm.value) : 0;
