@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Batch, box, cap, cyl, dome, foliage, frond, ico, lathe, limb, rbox, rough, sph, torus, type V3 } from './geo';
 import { G, NOISE, SHARED, SKY, patch } from './glsl';
-import { BANYAN, BELL, FLOOR, FLOOR_R, HORSES, HOUSE, KOLAM, LAND, PALMS, PATHS, POND, RX, RZ, SHED, TULASI, groundY, hyp, inField, inHouse, inNursery, pathDist, pondDist, rim } from './map';
+import { BANYAN, BELL, FLOOR, FLOOR_R, HORSES, HOUSE, KOLAM, LAND, PALMS, PATHS, POND, RX, RZ, SHED, TULASI, WELL, groundY, hyp, inField, inHouse, inNursery, pathDist, pondDist, rim } from './map';
 import { rng } from '../engine/kolam';
 
 /** Top-down painting of the ground: grass washes, worn paths, swept courtyard. */
@@ -418,7 +418,7 @@ export function buildGrass(canvas: HTMLCanvasElement, count: number, land = fals
     if (land) { const a = R() * 6.283, r = Math.sqrt(R()) * (LAND.r - 0.4); x = LAND.x + Math.cos(a) * r; z = LAND.z + Math.sin(a) * r; c.set('#79ad48').multiplyScalar(0.85 + R() * 0.3); }
     else {
       x = (R() * 2 - 1) * RX; z = (R() * 2 - 1) * RZ;
-      if (rim(x, z) > 0.985 || inField(x, z, 0.75) || inNursery(x, z, 0.3) || inHouse(x, z, 0.4) || pondDist(x, z) < 1.03) continue;
+      if (rim(x, z) > 0.985 || inField(x, z, 0.75) || inNursery(x, z, 0.3) || inHouse(x, z, 0.4) || pondDist(x, z) < 1.03 || hyp(x, z, WELL) < 1.3) continue;
       if (pathDist(x, z) < 0.08 + R() * 0.25 || hyp(x, z, KOLAM) < 3.9 || hyp(x, z, FLOOR) < 3.4 || hyp(x, z, BANYAN) < 2.6 || (Math.abs(x - SHED[0]) < 3 && Math.abs(z - SHED[1] - 0.5) < 2)) continue;
       const k = (Math.floor(((z + RZ) / (2 * RZ)) * px.height) * px.width + Math.floor(((x + RX) / (2 * RX)) * px.width)) * 4;
       c.setRGB(px.data[k] / 255, px.data[k + 1] / 255, px.data[k + 2] / 255, THREE.SRGBColorSpace);
@@ -505,13 +505,13 @@ export function buildPond() {
   return grp;
 }
 
-export function waterMaterial(o: { deep: string; shallow: string; alpha: number }, extra: { uniforms?: Record<string, { value: unknown }>; frag?: string } = {}) {
+export function waterMaterial(o: { deep: string; shallow: string; alpha: number }, extra: { uniforms?: Record<string, { value: unknown }>; frag?: string; head?: string; vHead?: string; vert?: string } = {}) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: { ...G, uDeep: { value: new THREE.Color(o.deep) }, uShallow: { value: new THREE.Color(o.shallow) }, uA: { value: o.alpha }, uRipple: { value: 1 }, ...extra.uniforms },
-    vertexShader: 'varying vec3 vP; varying vec2 vU; void main(){ vU=uv; vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-    fragmentShader: SHARED + NOISE + SKY + /* glsl */ `
+    vertexShader: `varying vec3 vP; varying vec2 vU; ${extra.vHead ?? ''} ${extra.head ?? ''} void main(){ vU=uv; vec3 q=position; ${extra.vert ?? ''} vec4 w=modelMatrix*vec4(q,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,    fragmentShader: SHARED + NOISE + SKY + /* glsl */ `
       varying vec3 vP; varying vec2 vU; uniform vec3 uDeep,uShallow; uniform float uA,uRipple;
+      ${extra.head ?? ''}
       ${extra.uniforms ? 'uniform float uMud;' : 'const float uMud=0.;'}
       float hh(vec2 p){ return vn(p*1.7+uTime*vec2(.35,.22))+.5*vn(p*3.9-uTime*vec2(.5,-.32)); }
       void main(){

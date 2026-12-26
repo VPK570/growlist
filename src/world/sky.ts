@@ -13,7 +13,6 @@ export const KEYS = {
   dusk: K({ top: '#4a5fae', mid: '#f58f78', low: '#ffcf8f', sun: '#ffb988', sunI: 3.6, amb: '#e6cbe6', ground: '#b98f8c', ambI: 2.15, lit: '#ffd2a0', dark: '#9a62a0', elev: 13, azim: 38, exp: 1.08, sat: 1.04, night: 0.3 }),
   night: K({ top: '#0b1540', mid: '#24407c', low: '#4a6aa6', sun: '#9fc0ff', sunI: 1.7, amb: '#7f9ae0', ground: '#4a5c90', ambI: 2.1, lit: '#7f9bd8', dark: '#22346b', elev: 42, azim: 30, exp: 1.12, sat: 1.0, night: 1 }),
   storm: K({ top: '#2b3540', mid: '#4d5a63', low: '#74807f', sun: '#b9c6cc', sunI: 1.1, amb: '#9aa9b2', ground: '#6d6a60', ambI: 1.8, lit: '#8b979c', dark: '#3e484f', elev: 50, azim: -20, exp: 0.95, sat: 0.78, night: 0.35 }),
-  harsh: K({ top: '#5b8fc0', mid: '#e9d3a0', low: '#ffeec2', sun: '#ffe2a0', sunI: 4.8, amb: '#ffe9c4', ground: '#c09a68', ambI: 1.6, lit: '#fff3d6', dark: '#d8b88a', elev: 66, azim: -10, exp: 1.08, sat: 0.92, night: 0 }),
 };
 export type KeyName = keyof typeof KEYS;
 

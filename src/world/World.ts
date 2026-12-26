@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import type { CloseReport } from '../engine/engine';
 import { jobFor } from '../engine/plan';
-import { EMPTY, type SceneParams } from '../engine/params';
+import { EMPTY, jobParam, type SceneParams } from '../engine/params';
 import { rng } from '../engine/kolam';
-import type { JobAction, Look, ShopId } from '../engine/types';
+import type { CropDay, Look, ShopId } from '../engine/types';
 import { Air, Bursts } from './effects';
-import { Farm, Kolam3D, Lamps, buildLanterns, lanePos, shadow } from './field';
+import { Farm, Kolam3D, Lamps, buildLanterns, bundPos, lanePos, shadow, trapAt } from './field';
 import { Batch, box, cyl, lathe, limb, rbox, sph } from './geo';
 import { G, leafMaterial, solidMaterial, swayDepth } from './glsl';
 import { buildFlowers, buildGrass, buildGround, buildLand, buildPond, buildScenery, paintGround, uFoot } from './island';
@@ -18,6 +18,8 @@ export type Mode = 'intro' | 'home' | 'walk' | 'focus' | 'photo' | 'look' | 'sce
 export interface WorldState {
   params: SceneParams; frac: number; seed: number; lamps: boolean[]; look: Look; owned: ShopId[]; blooms: number;
   coloured: boolean; clockSky: boolean; reduce: boolean; quality: Quality;
+  /** Today's farm job, for the work that follows a ticked task. */
+  job?: CropDay;
 }
 export type PlaceId = 'banyan' | 'pond' | 'thinnai' | 'well' | 'swing' | 'mango';
 export interface Place { id: PlaceId; name: string; line: string; at: [number, number, number]; face: number; pose: Pose; az: number; el: number; dist: number; needs?: ShopId; sound: string }
@@ -45,7 +47,7 @@ export class World {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(36, 1, 0.3, 900);
   private post: Post; private sky: Sky; private farm: Farm; private kolam = new Kolam3D(); private lamps = new Lamps(); private burst = new Bursts(); private air = new Air();
-  private cur: SceneParams = { ...EMPTY }; private goal: SceneParams = { ...EMPTY }; private hold = new Set<keyof SceneParams>(); private rate = 2.4;
+  private cur: SceneParams = { ...EMPTY }; private goal: SceneParams = { ...EMPTY }; private hold = new Set<keyof SceneParams>(); private shown: SceneParams | null = null; private working: { job: CropDay; left: number; puff: number } | null = null; private rate = 2.4;
   private st!: WorldState; mode: Mode = 'intro'; private time = 0; private last = 0;
   me: Actor; private paatti: Human; private team = new THREE.Group(); private bulls: Beast[] = []; private teamWalk = 0; private hens: { b: Beast; to: THREE.Vector3; wait: number }[] = []; private dog: Beast; private peacock: ReturnType<typeof makePeacock>; private cow: Beast; private calf: Beast; private crowd: Actor[] = [];
   private fanAmt = 0; private bell = new THREE.Group(); private bellV = 0; private bellA = 0;
@@ -131,20 +133,20 @@ export class World {
   sync(s: WorldState, snap = false) {
     const first = !this.st; const prev = this.st; this.st = s;
     if (!prev || JSON.stringify(prev.look) !== JSON.stringify(s.look)) this.me.h.setLook(s.look);
-    if (this.mode !== 'scene') { this.goal = s.params; this.kolamTo = s.frac; if (!prev || prev.seed !== s.seed) this.kolam.set(s.seed); this.lamps.set(s.lamps); }
+    if (this.mode !== 'scene') { this.goal = this.shown ?? s.params; this.kolamTo = s.frac; if (!prev || prev.seed !== s.seed) this.kolam.set(s.seed); this.lamps.set(s.lamps); }
     this.lamps.pos.forEach((p, i) => this.lampPicks[i].position.copy(p).setY(0.3)); this.lampPicks.forEach((m, i) => (m.visible = i < this.lamps.n));
     for (const k of ['hens', 'dog', 'peacock', 'lanterns', 'swing', 'cattle']) this.owned[k].visible = s.owned.includes(k as ShopId);
     if (s.owned.includes('land') && !this.owned.land.visible) { this.owned.land.visible = true; this.landRise = first || snap ? 1 : 0; if (!first && !snap) this.showLand(); }
     if (!prev || prev.quality !== s.quality) { this.post.quality = s.quality; this.sky.sun.shadow.mapSize.setScalar(s.quality === 'full' ? 4096 : s.quality === 'balanced' ? 2048 : 1024); this.sky.sun.shadow.map?.dispose(); this.sky.sun.shadow.map = null; this.resize(); }
-    if (first || snap || s.reduce) { this.cur = { ...s.params }; this.farm.flow = s.params.water > 0.2 ? 1 : 0; this.kolam.progress.value = s.frac; this.bloomNow = this.bloomTarget(); }
+    if (first || snap || s.reduce) { if (this.mode !== 'scene' || first || snap) this.cur = { ...(this.shown ?? s.params) }; this.farm.flow = s.params.water > 0.2 ? 1 : 0; this.kolam.progress.value = s.frac; this.bloomNow = this.bloomTarget(); }
   }
   private bloomTarget() { const n = this.flowers.spots.length; return this.st.owned.includes('flowers') ? n : Math.min(n, this.st.blooms * 3); }
   /** Shows another day of the crop without changing anything. */
-  preview(p: SceneParams | null) { this.goal = p ?? this.st.params; this.rate = p ? 6 : 2.4; }
+  preview(p: SceneParams | null) { this.shown = p; this.goal = p ?? this.st.params; this.rate = p ? 6 : 2.4; }
   setInset(l: number, r: number, t: number, b: number) { this.insetTo = { x: (l - r) / 2, y: (t - b) / 2 }; }
 
   setMode(m: Mode, place?: PlaceId) {
-    const from = this.mode; this.mode = m; this.follow = null; this.camLag = 2.6; this.zoomK = 1; const h = this.me.h; h.look = null; h.tool = 'none'; this.orbit = 0; this.place = null;
+    const from = this.mode; this.mode = m; this.follow = null; this.camLag = 2.6; this.zoomK = 1; const h = this.me.h; h.look = null; this.stopWork(); h.tool = 'none'; this.orbit = 0; this.place = null;
     if (from === 'focus') { h.pose = 'idle'; const p = this.freeNear(h.pos.x, h.pos.z); h.pos.set(p.x, by(p.x, p.z), p.z); this.focusRain = this.focusNight = false; }
     if (m === 'home' || m === 'photo') { if (m === 'home') this.setWant(HOME); this.aiWait = 1.5; }
     if (m === 'intro') { this.setWant({ t: [2, 1.4, 0], az: 0.62, el: 0.17, dist: 40, fov: 38 }); this.orbit = 0.028; }
@@ -178,11 +180,15 @@ export class World {
 
   /** Runs the night's work: every job that was done, then whatever went wrong, then the harvest. */
   async playClose(rep: CloseReport, after: SceneParams) {
-    this.mode = 'scene'; this.fast = false; const h = this.me.h; h.look = null; this.setInset(0, 0, 0, 0); this.zoomK = 1; this.orbit = 0; this.me.path = []; this.parkTeam();
+    this.mode = 'scene'; this.fast = false; const h = this.me.h; h.look = null; this.setInset(0, 0, 0, 0); this.zoomK = 1; this.orbit = 0; this.me.path = []; this.working = null; this.shown = null; this.goal = this.st.params; this.parkTeam();
     this.skyOver = { key: 'dusk', k: 0 }; void this.tween(1.6, (k) => { if (this.skyOver) this.skyOver.k = k * 0.8; });
     const days = [...(rep.finished ? [{ day: rep.finished, credit: 1 }] : []), ...rep.jobsDone].slice(-3);
     if (rep.result.outcome === 'full') { await this.shot({ t: [KOLAM[0] + 0.3, 0.5, KOLAM[1]], az: 0.52, el: 0.7, dist: 12, fov: 34, blur: 0.25 }, 1.3); this.kolamDone(); await this.wait(1.0); }
-    for (const [i, d] of days.entries()) await this.job(jobFor(d.day).action, after, i === days.length - 1 && !rep.attack, rep);
+    for (const [i, d] of days.entries()) {
+      const job = jobFor(d.day), k = jobParam(job), last = i === days.length - 1 && !rep.attack;
+      // Work that was already seen when the tasks were ticked is only looked at, not done again
+      if (Math.abs(this.st.params[k] - after[k]) < 0.02) { if (last) await this.admire(job); } else await this.job(job, after, last, rep);
+    }
     if (!days.length && !rep.attack) { h.pose = 'sad'; await this.shot({ t: [h.pos.x, 1.3, h.pos.z], az: h.heading + 0.5, el: 0.14, dist: 8, blur: 0.8 }, 1.4); await this.wait(1.2); }
     if (rep.attack) await this.attack(rep.attack, after);
     this.goal = after; this.rate = 2.4;
@@ -197,8 +203,52 @@ export class World {
     this.fanAmt = 1; this.me.h.pose = this.mode === 'scene' ? 'cheer' : this.me.h.pose;
   }
 
-  private async job(action: JobAction, after: SceneParams, last: boolean, rep: CloseReport) {
-    const { h } = this.me, me = this.me, B = this.burst, sfx = (n: string) => this.on.sfx?.(n);
+  /** Where today's job stands, for the farmer and the dust: x, z, the way to face, the pose and the tool. */
+  private workSpot(job: CropDay): { x: number; y: number; z: number; face: number; pose: Pose; tool: Tool } {
+    const c = this.cur, a = job.action, k = clamp(c[jobParam(job)], 0, 1), lane = lanePos(a === 'scare' ? 1 - k : k), f = (lane.dir * Math.PI) / 2, on = (pose: Pose, tool: Tool = 'none') => ({ x: lane.x, y: 0.02, z: lane.z, face: f, pose, tool });
+    switch (a) {
+      case 'plough': return on('plough');
+      case 'level': case 'spread': return on('spread', 'bag');
+      case 'transplant': return on('bend', 'seedlings');
+      case 'weed': return on('bend');
+      case 'inspect': return on('inspect');
+      case 'harvest': return on('cut', 'sickle');
+      case 'scare': return on('scare', 'stick');
+      case 'sow': return { x: NURSERY.x - NURSERY.w / 2 - 0.5, y: 0.02, z: NURSERY.z + (k - 0.5) * (NURSERY.d - 0.6), face: Math.PI / 2, pose: 'sow', tool: 'basket' };
+      case 'dig': return { x: WELL[0] - 1.9, y: 0.02, z: WELL[1] + 1.5, face: 2.2, pose: 'dig', tool: 'hoe' };
+      case 'water': return { x: WELL[0] - 1.65, y: 0.12, z: WELL[1] + 1, face: 2.1, pose: 'water', tool: 'none' };
+      case 'build': { const p = bundPos(k); return { x: p.x, y: 0.35, z: p.z, face: p.heading, pose: 'build', tool: 'none' }; }
+      case 'drain': return { x: FIELD.x - FIELD.w / 2 - 0.1, y: 0.3, z: 4.2, face: 0.4, pose: 'dig', tool: 'hoe' };
+      case 'trap': { const [x, z] = trapAt(k - 0.001); return { x: x - 0.9, y: 0.02, z, face: 1.57, pose: 'hammer', tool: 'hammer' }; }
+      case 'scarecrow': return { x: FIELD.x + 2.5, y: 0.02, z: FIELD.z + 0.3, face: -2.2, pose: 'hammer', tool: 'hammer' };
+      case 'sweep': { const t = k * Math.PI * 2; return { x: FLOOR[0] + Math.cos(t) * 1.8, y: 0.05, z: FLOOR[1] + Math.sin(t) * 1.8, face: -t, pose: 'sweep', tool: 'broom' }; }
+    }
+  }
+  /** One frame of the farmer working behind the edge of today's job, for a short while after a tick. */
+  private work(dt: number) {
+    const w = this.working; if (!w) return false; w.left -= dt; w.puff -= dt; const h = this.me.h, a = w.job.action, s = this.workSpot(w.job);
+    if (w.left <= 0) { this.stopWork(); this.aiWait = 1.2; return true; }
+    if (a === 'plough') { const T = this.team, dir = Math.sign(Math.sin(s.face)) || 1; T.position.set(s.x + dir * 1.7, 0.05, s.z); T.rotation.y = s.face; this.owned.plough.visible = true; this.teamWalk = 1; h.pos.set(clamp(s.x - dir * 1.8, FIELD.x - FIELD.w / 2, FIELD.x + FIELD.w / 2), s.y, s.z); } else h.pos.set(s.x, s.y, s.z);
+    h.heading = s.face; h.pose = s.pose; h.tool = s.tool;
+    if (w.puff <= 0) {
+      w.puff = this.st.quality === 'light' ? 0.24 : 0.14; const at: [number, number, number] = [s.x + Math.sin(s.face) * 0.6, s.y + 0.35, s.z + Math.cos(s.face) * 0.6];
+      if (a === 'water' || a === 'drain') this.burst.emit(3, at, 5, { spread: 0.3, speed: 1, up: 1.8, life: 0.8, size: 0.12, cols: ['#c8f0f4', '#7cc9d6'], g: 7 });
+      else if (a === 'weed' || a === 'harvest') this.burst.emit(2, at, 3, { spread: 0.4, speed: 1.2, up: 2.4, life: 1.1, size: 0.15, cols: a === 'weed' ? ['#8a9a3a', '#b56ad6'] : ['#edcb6a', '#dcb24a'], g: 4 });
+      else if (a === 'sow' || a === 'spread' || a === 'level') this.burst.emit(3, [at[0], 1.1, at[2]], 4, { spread: 0.4, speed: 1.3, up: 0.8, life: 0.8, size: 0.08, cols: a === 'sow' ? ['#e9c86a'] : ['#f3ecdc', '#dfe6ee'], g: 5 });
+      else if (a !== 'inspect' && a !== 'scare') this.burst.emit(0, at, 3, { spread: 0.5, speed: 0.9, up: 1.1, life: 1.1, size: 0.7, cols: ['#8a5a38', '#b98a58'], g: 0.7 });
+    }
+    return true;
+  }
+  private stopWork() { if (!this.working) return; this.working = null; this.parkTeam(); const h = this.me.h; h.tool = 'none'; h.pose = 'idle'; }
+  /** A look at work that is already finished. */
+  private async admire(job: CropDay) {
+    const h = this.me.h, s = this.workSpot(job); h.pos.set(s.x, s.y, s.z); h.heading = 0.4; h.tool = 'none'; h.pose = 'cheer'; if (job.action === 'scare') this.air.scare(1);
+    const wide = job.site === 'field' || job.site === 'bunds' || job.action === 'water';
+    await this.shot({ t: wide ? [FIELD.x, 0.4, FIELD.z] : [s.x, 0.9, s.z], az: wide || job.site === 'well' ? 0.5 : -0.5, el: wide ? 0.42 : 0.3, dist: wide ? 24 : 10, fov: 38, blur: 0.2 }, 1.4); await this.wait(0.8);
+  }
+
+  private async job(job: CropDay, after: SceneParams, last: boolean, rep: CloseReport) {
+    const { action } = job, key = jobParam(job), { h } = this.me, me = this.me, B = this.burst, sfx = (n: string) => this.on.sfx?.(n);
     const set = (pose: Pose, tool: Tool = 'none') => { h.pose = pose; h.tool = tool; };
     const land = (...k: (keyof SceneParams)[]) => { const g = { ...this.goal }; for (const x of k) (g[x] as number) = after[x]; this.goal = g; };
     const dust = (n = 8, cols = ['#b98a58', '#d2ab7a']) => B.emit(0, [h.pos.x, h.pos.y + 0.2, h.pos.z], n, { spread: 0.6, speed: 0.9, up: 1.2, life: 1.3, size: 0.8, cols, g: 0.6 });
@@ -209,10 +259,10 @@ export class World {
       case 'plough': {
         const T = this.team; this.owned.plough.visible = true; this.teamWalk = 1; let p = lanePos(this.cur.plough); T.position.set(p.x, 0.05, p.z); T.rotation.y = (p.dir * Math.PI) / 2; set('plough'); sfx('plough');
         await this.shot({ t: [p.x + 2, 0.9, p.z], az: 0.75, el: 0.19, dist: 11.5, fov: 40, blur: 0.5 }, 0); this.follow = () => new THREE.Vector3(T.position.x, 0.9, T.position.z);
-        const D = 9.5 * Math.max(0.5, after.plough - this.cur.plough), tick = every(0.09, D, () => { B.emit(0, [T.position.x - Math.sin(T.rotation.y) * 2, 0.15, T.position.z], 3, { spread: 0.5, speed: 1.1, up: 1.3, life: 1.3, size: 0.9, cols: ['#8a5a38', '#b98a58'], g: 0.7 }); });
+        const from = this.cur.plough, D = 9.5 * Math.max(0.5, after.plough - from), tick = every(0.09, D, () => { B.emit(0, [T.position.x - Math.sin(T.rotation.y) * 2, 0.15, T.position.z], 3, { spread: 0.5, speed: 1.1, up: 1.3, life: 1.3, size: 0.9, cols: ['#8a5a38', '#b98a58'], g: 0.7 }); });
         void this.wait(D * 0.4).then(() => { this.follow = null; void this.shot({ t: [FIELD.x, 0, FIELD.z], az: 0.5, el: 0.62, dist: 25, fov: 38, blur: 0.15 }, D * 0.5); });
-        await this.key('plough', after.plough, D, (v) => { p = lanePos(v); T.position.set(p.x + p.dir * 1.7, 0.05, p.z); const want = (p.dir * Math.PI) / 2; T.rotation.y += (want - T.rotation.y) * 0.16; h.pos.set(T.position.x - Math.sin(T.rotation.y) * 3.5, 0.02, T.position.z - Math.cos(T.rotation.y) * 3.5); h.heading = T.rotation.y; tick(Math.min(1, (v - 0) / Math.max(0.01, after.plough))); });
-        this.teamWalk = 0; land('plough', 'furrow'); break;
+        await this.key('plough', after.plough, D, (v) => { p = lanePos(v); T.position.set(p.x + p.dir * 1.7, 0.05, p.z); const want = (p.dir * Math.PI) / 2; T.rotation.y += (want - T.rotation.y) * 0.16; h.pos.set(T.position.x - Math.sin(T.rotation.y) * 3.5, 0.02, T.position.z - Math.cos(T.rotation.y) * 3.5); h.heading = T.rotation.y; tick(clamp((v - from) / Math.max(0.01, after.plough - from), 0, 1)); });
+        this.teamWalk = 0; land('plough'); break;
       }
       case 'sow': {
         const z0 = NURSERY.z - 1.9; h.pos.set(NURSERY.x + 2.3, 0, z0); h.heading = -Math.PI / 2; set('sow', 'basket'); void this.shot({ t: [NURSERY.x, 0.8, NURSERY.z], az: -0.55, el: 0.26, dist: 9.4, fov: 38, blur: 0.7 }, 1.2); sfx('seeds');
@@ -222,21 +272,21 @@ export class World {
       case 'dig': {
         const [wx, wz] = WELL; h.pos.set(wx - 1.7, 0, wz + 1.7); h.heading = 2.4; set('dig', 'hoe'); void this.shot({ t: [wx, 1.1, wz], az: 0.62, el: 0.24, dist: 10.5, fov: 38, blur: 0.6 }, 1.2);
         const tick = every(0.42, 3.4, () => { B.emit(0, [wx, 0.2, wz], 14, { spread: 1, speed: 1.6, up: 2.6, life: 1.2, size: 0.8, cols: ['#7a5236', '#a87c52'], g: 3 }); B.emit(3, [wx, 0.2, wz], 7, { spread: 0.7, speed: 2, up: 4.5, life: 1, size: 0.17, cols: ['#6d4a30'], g: 9 }); sfx('thud'); });
-        await this.tween(3.2, tick); this.shake = 0.35; sfx('rise'); B.emit(0, [wx, 0.2, wz], 60, { spread: 1.8, speed: 2.4, up: 1.6, life: 1.8, size: 1.4, cols: ['#c0b299', '#a87c52'] }); set('cheer'); await this.key('well', after.well, 2, () => {}); B.emit(3, [wx, 1.4, wz], 40, { spread: 0.4, speed: 1.2, up: 5, life: 1.2, size: 0.15, cols: ['#a9e4ec', '#5fb3c4'], g: 9 }); await this.wait(0.9); break;
+        await this.tween(3.2, tick); sfx('rise'); B.emit(0, [wx, 0.2, wz], 30, { spread: 1.8, speed: 1.6, up: 1.2, life: 1.4, size: 1.1, cols: ['#c0b299', '#a87c52'] }); await this.key('well', after.well, 2, () => {}); set('cheer'); if (after.well > 0.99) B.emit(3, [wx, 1.4, wz], 40, { spread: 0.4, speed: 1.2, up: 5, life: 1.2, size: 0.15, cols: ['#a9e4ec', '#5fb3c4'], g: 9 }); await this.wait(0.9); break;
       }
       case 'build': case 'drain': {
         const drain = action === 'drain'; const x = FIELD.x - FIELD.w / 2 - 0.2; h.pos.set(x + (drain ? 0.1 : 0), 0.3, drain ? 4.4 : -3.4); h.heading = drain ? 0.4 : 0; set(drain ? 'dig' : 'build', drain ? 'hoe' : 'none');
         await this.shot({ t: [x + 1.4, 0.6, h.pos.z + 0.8], az: drain ? 0.62 : -0.45, el: drain ? 0.34 : 0.24, dist: 9, fov: 40, blur: 0.6 }, 1.1); sfx(drain ? 'water' : 'thud'); const z0 = h.pos.z; const tick = every(0.35, 3.6, () => dust(6, ['#7a5236', '#8a7a48']));
-        void this.wait(0.5).then(() => land('bunds', 'water', 'wet')); if (!drain) void this.wait(1.6).then(() => void this.shot({ t: [FIELD.x, 0, FIELD.z], az: 0.12, el: 0.5, dist: 25, fov: 38 }, 2.2));
+        void this.wait(0.5).then(() => land(key, 'water', 'fresh', 'stale', 'wet', 'damp', 'gold', 'goldWet')); if (!drain) void this.wait(1.6).then(() => void this.shot({ t: [FIELD.x, 0, FIELD.z], az: 0.12, el: 0.5, dist: 25, fov: 38 }, 2.2));
         await this.tween(3.7, (k) => { if (!drain) h.pos.z = z0 + k * 6; tick(k); }); break;
       }
       case 'water': {
         const [wx, wz] = WELL; h.pos.set(wx - 1.65, 0.12, wz + 1.0); h.heading = 2.1; set('water', 'none'); void this.shot({ t: [wx - 0.5, 1.4, wz + 0.2], az: 0.5, el: 0.2, dist: 8.4, fov: 40, blur: 0.65 }, 1.1); sfx('bucket');
         const b = this.farm.bucket; await this.tween(1.9, (k) => { b.position.y = 1.25 - Math.sin(k * Math.PI) * 1.4 + (k > 0.5 ? (k - 0.5) * 0.9 : 0); }); B.emit(3, [wx - 1.1, 1.0, wz + 0.7], 46, { spread: 0.25, speed: 1.4, up: 2, life: 0.9, size: 0.13, cols: ['#c8f0f4', '#7cc9d6'], g: 7 }); sfx('water');
-        void this.shot({ t: [FIELD.x + 1, 0.2, FIELD.z - 0.6], az: 0.55, el: 0.3, dist: 19, fov: 40, blur: 0.35 }, 2.8); void this.tween(1.4, (k) => (this.farm.flow = Math.max(this.farm.flow, k * 1.1))); await this.wait(0.9); this.rate = 1.3; land('water', 'wet', 'furrow', 'height', 'green', 'ears', 'bend', 'gold', 'dull'); await this.wait(2.9); b.position.y = 1.25; break;
+        void this.shot({ t: [FIELD.x + 1, 0.2, FIELD.z - 0.6], az: 0.55, el: 0.3, dist: 19, fov: 40, blur: 0.35 }, 2.8); void this.tween(1.4, (k) => (this.farm.flow = Math.max(this.farm.flow, k * 1.1))); await this.wait(0.9); this.rate = 1.3; land('fill', 'fresh', 'stale', 'water', 'wet', 'damp', 'puddle', 'thirst', 'height', 'green', 'ears', 'bend', 'gold', 'goldWet', 'dull'); await this.wait(2.9); b.position.y = 1.25; break;
       }
       case 'transplant': case 'harvest': {
-        const cut = action === 'harvest', key = cut ? 'cut' : 'planted', team = this.villagers(3); if (cut) { this.goal = { ...this.goal, gold: 1, ears: Math.max(this.goal.ears, 0.6), bend: 1, water: 0 }; this.skyOver = { key: 'dusk', k: 0.9 }; }
+        const cut = action === 'harvest', team = this.villagers(3); if (cut) { this.goal = { ...this.goal, gold: 1, goldWet: 1, ears: Math.max(this.goal.ears, 0.6), bend: 1, water: 0, fresh: 0, stale: 0 }; this.skyOver = { key: 'dusk', k: 0.9 }; }
         const crew = [me, ...team]; crew.forEach((a, i) => { a.h.root.visible = true; a.h.pose = cut ? 'cut' : 'bend'; a.h.tool = cut ? 'sickle' : 'seedlings'; a.path = []; a.h.pos.y = 0.02; if (i) a.h.t = i * 1.3; });
         const from = this.cur[key], D = cut ? 8 : 7.5; void this.shot({ t: [FIELD.x - 5, 0.8, FIELD.z + 2.5], az: 0.28, el: cut ? 0.3 : 0.17, dist: 11.5, fov: 40, blur: 0.6 }, 0).then(() => this.shot({ t: [FIELD.x + 2, 0.4, FIELD.z], az: 0.62, el: 0.42, dist: 23, fov: 38, blur: 0.15 }, D * 0.85)); sfx(cut ? 'cut' : 'plant');
         const tick = every(0.14, D, () => crew.forEach((a) => (cut ? B.emit(2, [a.h.pos.x, 0.8, a.h.pos.z], 2, { spread: 0.5, speed: 1.2, up: 2, life: 1.3, size: 0.13, cols: ['#edcb6a', '#dcb24a'], g: 2.4 }) : B.emit(3, [a.h.pos.x, 0.25, a.h.pos.z], 2, { spread: 0.4, speed: 0.9, up: 1.7, life: 0.6, size: 0.1, cols: ['#9fd8dc', '#8a6a4a'], g: 7 }))));
@@ -247,15 +297,15 @@ export class World {
         const pose: Pose = action === 'weed' ? 'bend' : action === 'inspect' ? 'inspect' : 'spread'; const a = inF(0.18, 0.66), b = inF(0.72, 0.5); h.pos.set(a[0], 0.02, a[1]); h.heading = Math.atan2(b[0] - a[0], b[1] - a[1]); set(pose, pose === 'spread' ? 'bag' : 'none');
         void this.shot({ t: [a[0] + 1.5, 1.1, a[1]], az: 0.5, el: this.cur.height > 0.6 ? 0.42 : 0.19, dist: 9, fov: 40, blur: 0.65 }, 0.9).then(() => { this.follow = () => new THREE.Vector3(h.pos.x + 0.8, 1.0, h.pos.z); }); sfx(action === 'inspect' ? 'leaves' : 'seeds');
         const tick = every(0.2, 4.6, () => { if (action === 'weed') B.emit(2, [h.pos.x, 0.7, h.pos.z], 3, { spread: 0.4, speed: 1.4, up: 3, life: 1.2, size: 0.17, cols: ['#8a9a3a', '#a7a744', '#b56ad6'], g: 5 }); else if (pose === 'spread') B.emit(0, [h.pos.x + 0.5, 1.2, h.pos.z], 5, { spread: 0.6, speed: 1.6, up: 0.6, life: 1.4, size: 0.5, cols: ['#f3ecdc', '#dfe6ee'], g: 1.2 }); else B.emit(1, [h.pos.x + 0.5, 1.1, h.pos.z], 1, { spread: 0.8, speed: 0.3, up: 0.9, life: 1.1, size: 0.12, cols: ['#d8ff8a'] }); });
-        void this.wait(1.3).then(() => { this.rate = 1.2; land('weeds', 'furrow', 'wet', 'height', 'green', 'dull', 'ears', 'bend', 'gold'); }); await this.tween(4.6, (k) => { h.pos.x = lerp(a[0], b[0], k); h.pos.z = lerp(a[1], b[1], k); tick(k); }); this.follow = null;
+        void this.wait(1.3).then(() => { this.rate = 1.2; land(key, 'weeds', 'regrow', 'grain', 'wet', 'damp', 'height', 'green', 'dull', 'ears', 'bend', 'gold', 'goldWet', 'sick', 'bloom', 'blossom'); }); await this.tween(4.6, (k) => { h.pos.x = lerp(a[0], b[0], k); h.pos.z = lerp(a[1], b[1], k); tick(k); }); this.follow = null;
         if (rep.noBag && (action === 'spread' || action === 'level')) { set('sad'); await this.wait(0.8); } break;
       }
       case 'trap': case 'scarecrow': {
         const sc = action === 'scarecrow', p: [number, number] = sc ? [FIELD.x + 2.5, FIELD.z + 0.3] : [inF(0.3, 0.74)[0] - 0.9, inF(0.3, 0.74)[1]]; h.pos.set(p[0], 0.02, p[1]); h.heading = sc ? -2.2 : 1.57; set('hammer', 'hammer'); void this.shot({ t: [p[0], 1.4, p[1] - 0.3], az: sc ? 0.75 : 0.4, el: sc ? 0.36 : 0.2, dist: 9.6, fov: 38, blur: 0.6 }, 1);
-        const tick = every(0.45, 2.4, () => sfx('knock')); void this.wait(0.7).then(() => { this.rate = 3; land('traps', 'scarecrow'); B.emit(0, [p[0] + (sc ? -1 : 0.9), 0.3, p[1]], 18, { spread: 0.7, speed: 1, up: 1.4, life: 1.2, size: 0.8, cols: ['#b98a58'] }); }); await this.tween(2.6, tick); set('cheer'); if (sc) void this.tween(2.4, (k) => this.air.scare(k)); await this.wait(1.5); break;
+        const tick = every(0.45, 2.4, () => sfx('knock')); void this.wait(0.7).then(() => { this.rate = 3; land(key); B.emit(0, [p[0] + (sc ? -1 : 0.9), 0.3, p[1]], 18, { spread: 0.7, speed: 1, up: 1.4, life: 1.2, size: 0.8, cols: ['#b98a58'] }); }); await this.tween(2.6, tick); set('cheer'); if (sc) void this.tween(2.4, (k) => this.air.scare(k)); await this.wait(1.5); break;
       }
       case 'scare': {
-        const p = inF(0.2, 0.82); h.pos.set(p[0], 0.02, p[1]); h.heading = 2.3; this.air.scare(0); await this.shot({ t: [FIELD.x - 1, 1.4, FIELD.z + 1], az: 0.2, el: 0.3, dist: 13, fov: 42, blur: 0.4 }, 1); set('scare', 'stick'); sfx('scare'); this.rate = 1.2; land('gold', 'bend', 'ears', 'height'); await this.tween(3.6, (k) => { this.air.scare(k); h.pos.x = p[0] + k * 5; }); break;
+        const p = inF(0.2, 0.82); h.pos.set(p[0], 0.02, p[1]); h.heading = 2.3; this.air.scare(0); await this.shot({ t: [FIELD.x - 1, 1.4, FIELD.z + 1], az: 0.2, el: 0.3, dist: 13, fov: 42, blur: 0.4 }, 1); set('scare', 'stick'); sfx('scare'); this.rate = 1.2; land('birds', 'gold', 'goldWet', 'bend', 'ears', 'height'); await this.tween(3.6, (k) => { this.air.scare(k); h.pos.x = p[0] + k * 5; }); break;
       }
       case 'sweep': {
         const [fx, fz] = FLOOR; set('sweep', 'broom'); void this.shot({ t: [fx, 0.9, fz], az: -0.4, el: 0.26, dist: 10, fov: 38, blur: 0.6 }, 1); sfx('sweep'); const tick = every(0.22, 3.8, () => dust(4, ['#dcc08a', '#c69a66'])); land('floor'); await this.tween(3.8, (k) => { const a = k * 5; h.pos.set(fx + Math.cos(a) * 1.7, 0.02, fz + Math.sin(a) * 1.7); h.heading = -a; tick(k); }); break;
@@ -264,11 +314,11 @@ export class World {
     if (last && !['harvest'].includes(action)) this.goal = after; h.tool = 'none';
   }
 
-  private async attack(k: 'pests' | 'drought' | 'flood', after: SceneParams) {
+  private async attack(k: 'pests' | 'flood', after: SceneParams) {
     const h = this.me.h, [x, z] = [FIELD.x - 4, FIELD.z + FIELD.d / 2 + 1]; h.pos.set(x, 0, z); h.heading = 2.6; h.pose = 'sad'; h.tool = 'none';
     await this.shot({ t: [FIELD.x - 0.8, 0.9, FIELD.z + 1], az: 0.25, el: 0.24, dist: 17, fov: 40, blur: 0.25 }, 1.3); this.on.sfx?.(k); this.rate = 1.1;
     if (k === 'flood') { this.skyOver = { key: 'storm', k: 1 }; this.rain = 1; await this.wait(1.2); this.flash(); await this.wait(0.8); this.goal = after; this.shake = 0.25; await this.wait(1.4); this.flash(); void this.shot({ t: [0, 0, 0], az: 0.45, el: 0.36, dist: 36, fov: 38 }, 3); await this.wait(3.2); }
-    else { if (k === 'drought') this.skyOver = { key: 'harsh', k: 1 }; this.goal = after; await this.wait(3); }
+    else { this.goal = after; await this.wait(3); }
   }
   private flash() { this.on.sfx?.('thunder'); void this.tween(0.5, (k) => (this.post.flash = Math.max(0, (1 - k) * 0.55 * (Math.sin(k * 30) * 0.5 + 0.6)))).then(() => (this.post.flash = 0)); }
 
@@ -289,13 +339,13 @@ export class World {
     const h = this.me.h; h.pose = 'idle'; h.tool = 'none'; h.pos.set(KOLAM[0] + 3.5, 0.02, KOLAM[1] + 2.4); this.st = { ...this.st, seed: -1 }; this.setMode('home'); this.sync(s);
   }
 
-  /** A task was ticked: the farmer draws the next stretch of kolam and its lamp catches. */
-  taskDone(index: number, on: boolean, all: boolean) {
-    if (!on) return; const p = this.lamps.pos[index]; if (p) this.burst.emit(1, [p.x, 0.45, p.z], 16, { spread: 0.1, speed: 0.9, up: 1.8, life: 1.1, size: 0.12, cols: ['#ffd27a', '#ff9a3c'] });
-    this.sparkle = 1.4; if (this.mode === 'home') { const h = this.me.h; if (this.st.reduce) return; this.me.path = []; const t = this.kolam.tipAt(this.kolamTo); h.pos.set(t.x + 0.9, 0.04, t.z + 0.5); h.heading = Math.atan2(t.x - h.pos.x, t.z - h.pos.z); h.pose = all ? 'cheer' : 'draw'; this.aiWait = all ? 4 : 2.4; }
+  /** Something was ticked and its lamp catches. After a task the farmer does the next share of today's job, after a habit the next stretch of kolam. */
+  taskDone(index: number, on: boolean, all: boolean, kind: 'task' | 'habit' = 'habit') {
+    if (!on) { this.stopWork(); return; } const p = this.lamps.pos[index]; if (p) this.burst.emit(1, [p.x, 0.45, p.z], 16, { spread: 0.1, speed: 0.9, up: 1.8, life: 1.1, size: 0.12, cols: ['#ffd27a', '#ff9a3c'] });
+    this.sparkle = 1.4; if (this.mode === 'home') { const h = this.me.h; if (this.st.reduce) return; this.me.path = []; if (kind === 'task' && this.st.job) { if (this.working?.job.day !== this.st.job.day) this.stopWork(); this.working = { job: this.st.job, left: 3, puff: 0 }; this.rate = 1.7; if (this.st.job.action === 'scare') void this.tween(2.6, (k) => this.air.scare(k)); if (all) setTimeout(() => !this.dead && this.mode !== 'scene' && this.kolamDone(), 650); return; } this.stopWork(); const t = this.kolam.tipAt(this.kolamTo); h.pos.set(t.x + 0.9, 0.04, t.z + 0.5); h.heading = Math.atan2(t.x - h.pos.x, t.z - h.pos.z); h.pose = all ? 'cheer' : 'draw'; this.aiWait = all ? 4 : 2.4; }
     if (all) setTimeout(() => !this.dead && this.mode !== 'scene' && this.kolamDone(), 650);
   }
-  fixed(kind: 'pesticide' | 'water') { this.on.sfx?.(kind === 'water' ? 'water' : 'leaves'); for (let i = 0; i < 24; i++) this.burst.emit(kind === 'water' ? 3 : 0, [FIELD.x + (Math.random() - 0.5) * 13, 1.6, (Math.random() - 0.5) * 8], 6, { spread: 1, speed: 0.8, up: kind === 'water' ? 1.5 : 0.4, life: 1.6, size: kind === 'water' ? 0.13 : 1.2, cols: kind === 'water' ? ['#c8f0f4', '#7cc9d6'] : ['#e8f6d8', '#fff'], g: kind === 'water' ? 6 : 0.2 }); if (kind === 'water') this.farm.flow = 1.1; }
+  fixed() { this.on.sfx?.('leaves'); for (let i = 0; i < 24; i++) this.burst.emit(0, [FIELD.x + (Math.random() - 0.5) * 13, 1.6, (Math.random() - 0.5) * 8], 6, { spread: 1, speed: 0.8, up: 0.4, life: 1.6, size: 1.2, cols: ['#e8f6d8', '#fff'], g: 0.2 }); }
   bought(id: ShopId) {
     const at: Partial<Record<ShopId, Shot>> = { hens: { t: [-6.6, 0.8, -4], az: 0.3, el: 0.24, dist: 10 }, dog: { t: [-7, 0.8, 3], az: 0.3, el: 0.2, dist: 9 }, peacock: { t: [-4.2, 1.2, 5.7], az: 0.45, el: 0.12, dist: 8.6 }, cattle: { t: [6, 1.2, -10], az: 0.35, el: 0.2, dist: 11 }, lanterns: { t: [-15, 2.6, 0.5], az: 0.75, el: 0.2, dist: 17 }, swing: { t: [BANYAN[0] + 3, 2.4, BANYAN[1] + 1], az: 0.8, el: 0.1, dist: 12 }, flowers: { t: [-6, 0.4, 5], az: 0.3, el: 0.36, dist: 17 } };
     const s = at[id]; if (!s) return; this.fanAmt = id === 'peacock' ? 1.8 : this.fanAmt; const p = s.t as [number, number, number]; this.burst.emit(2, [p[0], p[1] + 2, p[2]], 50, { spread: 1.6, speed: 1.4, up: 1.8, life: 2.4, size: 0.18, cols: ['#ffc21a', '#ff8a1f', '#ff5a7a', '#fff4e0'], g: 1.6 }); void this.shot({ ...s, fov: 38, blur: 0.6 }, 1.5).then(() => this.wait(2.6)).then(() => { if (this.mode === 'home') void this.shot(HOME, 1.8); });
@@ -364,7 +414,7 @@ export class World {
     if (h.pose === 'walk') { this.ambient += dt * h.speed; if (this.ambient > 0.34) { this.ambient = 0; this.on.sfx?.(inField(h.pos.x, h.pos.z) ? (this.cur.water > 0.1 ? 'splash' : 'rustle') : 'step'); if (inField(h.pos.x, h.pos.z) && this.cur.water > 0.1) this.burst.emit(3, [h.pos.x, 0.2, h.pos.z], 5, { spread: 0.25, speed: 0.9, up: 1.6, life: 0.5, size: 0.09, cols: ['#c8f0f4'], g: 7 }); } }
   }
   private idleLife(dt: number) {
-    const a = this.me; if (this.move(a, dt)) return; this.aiWait -= dt; if (this.aiWait > 0) return; const stops: [number, number, Pose, Tool, number][] = [[KOLAM[0] + 3.4, KOLAM[1] + 2.4, 'idle', 'none', 1.2], [FIELD.x - 5, FIELD.z + 6.4, 'inspect', 'none', 3], [FLOOR[0] - 1, FLOOR[1] + 0.4, 'sweep', 'broom', 0], [SHED[0] + 0.3, SHED[1] + 3, 'pet', 'none', 3], [POND.x - 2, POND.z - 3.6, 'idle', 'none', 0], [TULASI[0] - 0.9, TULASI[1] + 0.9, 'water', 'pot', 2.2]]; const s = stops[Math.floor(Math.random() * stops.length)]; a.h.tool = 'none'; a.path = this.route(a.h.pos.x, a.h.pos.z, s[0], s[1]); a.speed = 2.4; a.then = () => { a.h.pose = s[2]; a.h.tool = s[3]; a.h.heading = s[4]; this.aiWait = 5 + Math.random() * 6; }; if (!a.path.length) this.aiWait = 3; else this.aiWait = 0.01;
+    const a = this.me; if (this.work(dt)) return; if (this.move(a, dt)) return; this.aiWait -= dt; if (this.aiWait > 0) return; const stops: [number, number, Pose, Tool, number][] = [[KOLAM[0] + 3.4, KOLAM[1] + 2.4, 'idle', 'none', 1.2], [FIELD.x - 5, FIELD.z + 6.4, 'inspect', 'none', 3], [FLOOR[0] - 1, FLOOR[1] + 0.4, 'sweep', 'broom', 0], [SHED[0] + 0.3, SHED[1] + 3, 'pet', 'none', 3], [POND.x - 2, POND.z - 3.6, 'idle', 'none', 0], [TULASI[0] - 0.9, TULASI[1] + 0.9, 'water', 'pot', 2.2]]; const s = stops[Math.floor(Math.random() * stops.length)]; a.h.tool = 'none'; a.path = this.route(a.h.pos.x, a.h.pos.z, s[0], s[1]); a.speed = 2.4; a.then = () => { a.h.pose = s[2]; a.h.tool = s[3]; a.h.heading = s[4]; this.aiWait = 5 + Math.random() * 6; }; if (!a.path.length) this.aiWait = 3; else this.aiWait = 0.01;
   }
   private animals(dt: number) {
     this.bulls.forEach((b, i) => animCattle(b, dt, this.teamWalk, this.teamWalk ? 0 : 0.35 + 0.35 * Math.sin(this.time * 0.4 + i * 2))); if (this.owned.cattle.visible) { animCattle(this.cow, dt, 0, 0.6 + 0.4 * Math.sin(this.time * 0.35)); animCattle(this.calf, dt, 0, 0.2); }
@@ -376,7 +426,7 @@ export class World {
   private skyTarget() {
     const s = this.st, o = this.skyTmp; let f = s?.frac ?? 0.2; let night = 0; if (s?.clockSky && this.mode !== 'scene') { const h = new Date().getHours() + new Date().getMinutes() / 60; f = h < 6 ? 0 : h < 12 ? (h - 6) / 12 : h < 15 ? 0.5 : h < 18.5 ? 0.5 + (h - 15) / 7 : 1; night = h < 5 || h > 19.5 ? 1 : h > 18.5 ? h - 18.5 : h < 6 ? 6 - h : 0; }
     if (this.mode === 'intro') f = 0.94; if (this.mode === 'look') f = 0.42; if (f < 0.5) o.set(KEYS.dawn, KEYS.noon, f * 2); else o.set(KEYS.noon, KEYS.dusk, Math.pow(f * 2 - 1, 1.3)); const mix = (k: KeyName, t: number) => { if (t > 0.001) o.lerp(new SkyState().set(KEYS[k], KEYS[k], 0), t); };
-    mix('night', Math.max(night, this.focusNight && this.mode === 'focus' ? 1 : 0)); mix('harsh', this.cur.drought * 0.75); mix('storm', Math.max(this.cur.flood * 0.8, this.mode === 'focus' && this.focusRain ? 0.62 : 0)); if (this.skyOver) mix(this.skyOver.key, this.skyOver.k); return o;
+    mix('night', Math.max(night, this.focusNight && this.mode === 'focus' ? 1 : 0)); mix('storm', Math.max(this.cur.flood * 0.8, this.mode === 'focus' && this.focusRain ? 0.62 : 0)); if (this.skyOver) mix(this.skyOver.key, this.skyOver.k); return o;
   }
 
   private tick(ms: number) {
@@ -404,7 +454,7 @@ export class World {
     const n = this.now, w = this.want; if (this.orbit) w.az += this.orbit * dt;
     if (this.tweenCam) { const c = this.tweenCam; c.t += run; const k = ease(Math.min(1, c.t / c.d)); n.t.lerpVectors(c.from.t, c.to.t, k); n.az = lerp(c.from.az, c.to.az, k); n.el = lerp(c.from.el, c.to.el, k); n.dist = lerp(c.from.dist, c.to.dist, k); n.fov = lerp(c.from.fov, c.to.fov, k); n.blur = lerp(c.from.blur, c.to.blur, k); if (c.t >= c.d) { this.tweenCam = null; c.done(); } }
     else { if (this.follow) w.t.copy(this.follow()); const k = this.st.reduce ? 1 : 1 - Math.exp(-dt * this.camLag), kr = this.st.reduce ? 1 : 1 - Math.exp(-dt * (this.drag ? 16 : this.camLag * 1.3)); n.t.lerp(w.t, k); n.az += (w.az - n.az) * kr; n.el += (w.el - n.el) * kr; n.dist += (w.dist * this.zoomK - n.dist) * k; n.fov += (w.fov - n.fov) * k; n.blur += (w.blur - n.blur) * k; }
-    const c = this.camera, ce = Math.cos(n.el), narrow = c.aspect < 0.9 ? lerp(1, 1.5, clamp((0.9 - c.aspect) / 0.45, 0, 1)) : 1, D = n.dist * (this.mode === 'walk' || this.mode === 'focus' || this.mode === 'look' ? 1 : narrow); c.position.set(n.t.x + Math.sin(n.az) * ce * D, n.t.y + Math.sin(n.el) * D, n.t.z + Math.cos(n.az) * ce * D);
+    const c = this.camera, ce = Math.cos(n.el), narrow = c.aspect < 0.9 ? lerp(1, 1.5, clamp((0.9 - c.aspect) / 0.45, 0, 1)) : 1, D = n.dist * (this.mode === 'walk' || this.mode === 'focus' ? 1 : narrow); c.position.set(n.t.x + Math.sin(n.az) * ce * D, n.t.y + Math.sin(n.el) * D, n.t.z + Math.cos(n.az) * ce * D);
     if (this.mode === 'walk') c.position.y = Math.max(c.position.y, by(c.position.x, c.position.z) + 0.5);
     if (this.shake > 0.002) { this.shake *= Math.exp(-dt * 1.8); c.position.x += (Math.random() - 0.5) * this.shake; c.position.y += (Math.random() - 0.5) * this.shake; }
     c.lookAt(n.t); c.fov = n.fov; const ik = 1 - Math.exp(-dt * 4); this.inset.x += (this.insetTo.x - this.inset.x) * ik; this.inset.y += (this.insetTo.y - this.inset.y) * ik; const { clientWidth: W, clientHeight: H } = this.canvas; c.aspect = W / Math.max(1, H); c.setViewOffset(W, H, -this.inset.x, -this.inset.y, W, H); c.updateMatrixWorld();

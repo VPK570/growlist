@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import * as E from './engine/engine';
 import { EMPTY, fieldAfter, fieldText, type SceneParams } from './engine/params';
 import { newSeason } from './engine/engine';
+import { jobFor } from './engine/plan';
 import { field, lampsOf, useStore } from './store';
 import { QUIET, sound, type Mix } from './audio/audio';
 import type { World, WorldState, PlaceId, Spot, Mode } from './world/World';
@@ -44,7 +45,7 @@ export function App() {
   const lamps = g ? lampsOf(g) : []; const tally = g ? E.dayTally(g) : null;
   const ws: WorldState = {
     params: g ? (view === 'closing' ? field(g, Math.min(E.closedDays(g.season), 30) - 1) : field(g)) : view === 'setup' ? EMPTY : DEMO, frac: tally ? tally.kolam.frac : view === 'intro' ? 1 : 0, seed: g ? E.kolamSeed(g.season.n, E.listDay(g.season)) : 1048, lamps: g ? lamps.map((l) => l.done) : [true, true, true, true, true], look: s.draftLook ?? g?.look ?? DEFAULT_LOOK,
-    owned: g?.owned ?? [], blooms: g?.focus.length ?? 0, coloured: !!g && E.owns(g, 'colours'), clockSky: settings.sky === 'clock' && view !== 'intro', reduce, quality,
+    owned: g?.owned ?? [], blooms: g?.focus.length ?? 0, coloured: !!g && E.owns(g, 'colours'), clockSky: settings.sky === 'clock' && view !== 'intro', reduce, quality, job: g ? jobFor(g.season.day) : undefined,
   };
   const wsRef = useRef(ws); wsRef.current = ws;
 
@@ -76,7 +77,7 @@ export function App() {
   useEffect(() => { if (load === 'ready' && view !== 'closing' && view !== 'result') world.current?.sync(ws); });
   const mode: Mode | null = view === 'intro' ? 'intro' : view === 'setup' ? (setupLook ? 'look' : 'intro') : view === 'home' ? (s.draftLook ? 'look' : 'home') : view === 'walk' || view === 'photo' ? view : view === 'focus' ? 'focus' : view === 'over' ? 'home' : null;
   const place = s.focus?.place; useEffect(() => { if (load === 'ready' && mode) { world.current?.setMode(mode, place); setHover(null); } }, [mode, place, load]);
-  useEffect(() => { const w = world.current; if (load !== 'ready' || !w || view !== 'home') return; w.preview(s.preview === null || !g ? null : fieldAfter(g.season, s.preview)); }, [s.preview, load, view]);
+  useEffect(() => { const w = world.current; if (load !== 'ready' || !w || view !== 'home') return; w.preview(s.preview === null || !g ? null : field(g, s.preview)); }, [s.preview, load, view]);
   useEffect(() => {
     const inset = () => { const w = world.current; if (!w) return; const small = innerWidth < 760; const h = innerHeight;
       if (view === 'home' && s.open) small ? w.setInset(0, 0, 0, h * 0.5) : w.setInset(410, 0, 0, 60); else if (view === 'setup' || view === 'over') small ? w.setInset(0, 0, 0, h * 0.5) : w.setInset(Math.min(560, innerWidth * 0.42), 0, 0, 0); else if (view === 'intro' && !small) w.setInset(innerWidth * 0.3, 0, 0, 0); else w.setInset(0, 0, 0, view === 'focus' ? 90 : small && view === 'intro' ? h * 0.3 : 0); };
@@ -99,7 +100,7 @@ export function App() {
   // ---------- actions ----------
   const toggle = useCallback((kind: 'task' | 'habit', id: string) => {
     const st = useStore.getState(); if (!st.game || (st.view !== 'home' && st.view !== 'walk' && st.view !== 'focus')) return; const i = lampsOf(st.game).findIndex((l) => l.id === id); const r = kind === 'task' ? st.toggle(id) : st.toggleHabit(id); if (!r) return;
-    const after = useStore.getState().game!; const { total, done } = E.dayTally(after).kolam; const all = total > 0 && done === total; if (r.done) { sound.task(done - 1, all); if (all) st.say('Every loop is drawn. The kolam is complete.'); } else sound.play('undo'); if (i >= 0) world.current?.taskDone(i, r.done, all && r.done);
+    const after = useStore.getState().game!; const { total, done } = E.dayTally(after).kolam; const all = total > 0 && done === total; if (r.done) { sound.task(done - 1, all); if (all) st.say('Every loop is drawn. The kolam is complete.'); } else sound.play('undo'); if (i >= 0) world.current?.taskDone(i, r.done, all && r.done, kind === 'task' && !after.tasks.find((t) => t.id === id)?.carried ? 'task' : 'habit');
   }, []);
   const seeSeason = useCallback(() => useStore.getState().set({ view: 'over', tab: 'today' }), []);
   // The season ended at midnight: play its last night, now or as soon as the farm has loaded.
@@ -107,7 +108,7 @@ export function App() {
     if (view !== 'closing' || load === 'loading') return; let gone = false; const st = useStore.getState(); const done = () => { if (!gone) st.set({ view: 'result' }); };
     if (load === 'none' || !world.current || !st.report || !st.game) { done(); return; } st.set({ said: '' }); void world.current.playClose(st.report, field(st.game)).then(done); return () => { gone = true; };
   }, [view, load]);
-  const buy = useCallback((id: ShopId) => { const st = useStore.getState(); if (!st.buy(id)) return; sound.play('coin'); if (id === 'pesticide') world.current?.fixed(id); else if (id !== 'land') setTimeout(() => world.current?.bought(id), 60); if (id === 'farmhand') st.toast('The farmhand finished yesterday’s job.'); else if (id === 'fertilizer') st.toast('One fertilizer bag added.'); if (innerWidth < 760 && !['farmhand', 'fertilizer'].includes(id)) st.set({ open: false }); }, []);
+  const buy = useCallback((id: ShopId) => { const st = useStore.getState(); if (!st.buy(id)) return; sound.play('coin'); if (id === 'pesticide') world.current?.fixed(); else if (id !== 'land') setTimeout(() => world.current?.bought(id), 60); if (id === 'farmhand') st.toast('The farmhand finished yesterday’s job.'); else if (id === 'fertilizer') st.toast('One fertilizer bag added.'); if (innerWidth < 760 && !['farmhand', 'fertilizer'].includes(id)) st.set({ open: false }); }, []);
   const hands: Hands = useMemo(() => ({ toggle, buy, click: () => sound.play('click') }), [toggle, buy]);
   const startFocus = useCallback((p: PlaceId, minutes: number, label: string, taskId?: string) => { useStore.getState().set({ focus: { place: p, minutes, label, taskId, endsAt: Date.now() + minutes * 6e4, left: minutes * 6e4, paused: false }, view: 'focus', dialog: null }); sound.play('bell'); }, []);
 
