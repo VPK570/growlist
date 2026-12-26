@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { balance, buy, canBuy, closeDay, goalProgress, harvestPoints, kolamSeed, newGame, seasonYield, setStep, toggleTask, uid } from './engine';
-import { RICE } from './plan';
+import { LAST_WAIT_DAY, RICE } from './plan';
 import type { GameState } from './types';
 
 const look = { skin: 0, hair: 0, hairColour: 0, outfit: 0, outfitColour: 0, extra: 0 };
@@ -187,6 +187,22 @@ describe('kolam', () => {
     expect(kolam(48)).toBe(kolam(48));
     const all = new Set(Array.from({ length: 60 }, (_, d) => JSON.stringify(kolam(kolamSeed(1 + Math.floor(d / 30), (d % 30) + 1)).strands)));
     expect(all.size).toBeGreaterThanOrEqual(56);
+  });
+  it('never repeats a pattern within a season, including extra days', () => {
+    for (let season = 1; season <= 12; season++) {
+      const patterns = new Set<string>();
+      for (let day = 1; day <= LAST_WAIT_DAY; day++) {
+        const seed = kolamSeed(season, day);
+        expect(kolamSeed(season, day)).toBe(seed);
+        patterns.add(JSON.stringify(kolam(seed).strands));
+      }
+      expect(patterns.size, `season ${season}`).toBe(LAST_WAIT_DAY);
+    }
+    // Opening a season on a later day must make the same choices as playing through.
+    const day17 = kolamSeed(3, 17);
+    kolamSeed(1, 1);
+    expect(kolamSeed(3, 17)).toBe(day17);
+    expect(kolamSeed(3, 1)).toBe(3048);
   });
   it('is made of closed loops that never touch a dot', () => {
     for (let d = 1; d <= 60; d++) {
