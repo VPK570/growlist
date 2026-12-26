@@ -3,7 +3,7 @@ import { addDays, isoDate, today } from './dates';
 import { addGoal, balance, buy, canBuy, canPause, carryChoices, carryOver, closeDay, closedDays, dayTally, endPause, goalProgress, goalShare, goalsProgress, gradeDay, harvestPoints, isPaused, kolamSeed, linkTask, listDay, liveShare, newGame, nextPause, nextSeason, patchesLost, pause, PAUSE_MAX, pauseCost, refresh, removeGoal, removeStep, restoreGoal, resultOf, RULES, seasonYield, setStep, settle, toggleTask, uid } from './engine';
 import { kolam, strandSpans } from './kolam';
 import { fieldAfter } from './params';
-import { FERTILIZER_DAYS, RICE } from './plan';
+import { FERTILIZER_DAYS, LAST_WAIT_DAY, RICE } from './plan';
 import { DEFAULT_LOOK } from './look';
 import type { GameState } from './types';
 
@@ -460,6 +460,22 @@ describe('kolam', () => {
     expect(kolam(48)).toBe(kolam(48));
     const all = new Set(Array.from({ length: 60 }, (_, d) => JSON.stringify(kolam(kolamSeed(1 + Math.floor(d / 30), (d % 30) + 1)).strands)));
     expect(all.size).toBeGreaterThanOrEqual(56);
+  });
+  it('never repeats a pattern within a season, including extra days', () => {
+    for (let season = 1; season <= 12; season++) {
+      const patterns = new Set<string>();
+      for (let day = 1; day <= LAST_WAIT_DAY; day++) {
+        const seed = kolamSeed(season, day);
+        expect(kolamSeed(season, day)).toBe(seed);
+        patterns.add(JSON.stringify(kolam(seed).strands));
+      }
+      expect(patterns.size, `season ${season}`).toBe(LAST_WAIT_DAY);
+    }
+    // Opening a season on a later day must make the same choices as playing through.
+    const day17 = kolamSeed(3, 17);
+    kolamSeed(1, 1);
+    expect(kolamSeed(3, 17)).toBe(day17);
+    expect(kolamSeed(3, 1)).toBe(3048);
   });
   it('is made of closed loops that never touch a dot', () => {
     for (let d = 1; d <= 60; d++) {

@@ -1,4 +1,5 @@
 import { addDays, addMonth } from './dates';
+import { kolam } from './kolam';
 import { jobFor, LAST_WAIT_DAY, PLANT_DAY, SEASON_DAYS } from './plan';
 import { PLOTS, plantsOf, shopItem } from './shop';
 import type { DayResult, GameState, Goal, GoalDraft, GoalStep, Habit, Look, Outcome, Season, ShopId, Task, PlantId, PlotId } from './types';
@@ -414,7 +415,27 @@ export function endPause(prev: GameState, today: string): GameState {
   return s;
 }
 
-export const kolamSeed = (season: number, day: number) => season * 1000 + day * 37 + 11;
+// Build in day order even after a reload. Only the current season needs a cache.
+let kolamSeason = 0;
+const seeds: number[] = [];
+const patterns = new Set<string>();
+
+export function kolamSeed(season: number, day: number): number {
+  if (season !== kolamSeason) {
+    kolamSeason = season;
+    seeds.length = 0;
+    patterns.clear();
+  }
+  while (seeds.length < day) {
+    // Keep the original seed unless its drawing repeats. Saved seeds still render as before.
+    let seed = season * 1000 + (seeds.length + 1) * 37 + 11;
+    let pattern = JSON.stringify(kolam(seed).strands);
+    while (patterns.has(pattern)) pattern = JSON.stringify(kolam(++seed).strands);
+    patterns.add(pattern);
+    seeds.push(seed);
+  }
+  return seeds[day - 1];
+}
 
 /** The farmhand can finish yesterday's job, unless yesterday was a rest day or it is already done. */
 const canHire = ({ leftover: l, jobs }: Season) => !!l && !l.held && !!jobs[l.day] && jobs[l.day].credit < jobs[l.day].cap;
