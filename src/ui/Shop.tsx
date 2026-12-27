@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as E from '../engine/engine';
-import { canWear, wornBy } from '../engine/look';
+import { canWear, GENDERS, wornBy } from '../engine/look';
 import { GROUPS, plantsOf, PLOTS, SHOP, shopItem, type ShopGroup, type ShopItem } from '../engine/shop';
 import type { GameState, PlotId, ShopId } from '../engine/types';
 import { Dialog, Icon, plural } from './bits';
@@ -49,7 +49,7 @@ function Card({ g, item, buy }: { g: GameState; item: ShopItem; buy: Buy }) {
       <Picture id={item.id} />
       <div>
         <h4>{item.name}</h4><p>{item.text}</p>
-        {who && !fits && <p className="fine">Only for {who[0] === 'woman' ? 'a woman' : 'a man'} or a mix of both. Your farmer is {g.look.gender === 'woman' ? 'a woman' : 'a man'} now, which you can change in the character screen.</p>}
+        {who && !fits && <p className="fine">Only for a {GENDERS[who[0]].name.toLowerCase()} farmer. Yours is {GENDERS[g.look.gender].name.toLowerCase()} now, which you can change in the character screen.</p>}
         <div className="pay">{item.plant ? <PlantBuy g={g} item={item} buy={buy} /> : have ? <p className="have"><Icon n="tick" s={18} />{who ? 'Yours' : 'On your farm'}</p> : <BuyButton g={g} id={item.id} buy={buy} />}</div>
       </div>
     </li>

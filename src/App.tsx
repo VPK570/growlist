@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import * as E from './engine/engine';
-import { EMPTY, fieldAfter, fieldText, type SceneParams } from './engine/params';
+import { EMPTY, fieldAfter, fieldText, wellDug, wellSoon, type SceneParams } from './engine/params';
+import { jobLine } from './engine/reminders';
 import { newSeason } from './engine/engine';
 import { jobFor } from './engine/plan';
 import { field, lampsOf, useStore } from './store';
@@ -131,7 +132,7 @@ export function App() {
   pickRef.current = (id, i) => {
     const st = useStore.getState(); if (!st.game) return; if (id === 'lamp') { const l = lampsRef.current[i!]; if (l) toggle(l.kind, l.id); return; }
     if (id === 'paatti') return st.set({ dialog: 'checkin' }); if (id === 'house') return st.set({ view: 'home', dialog: 'shop' });
-    if (id === 'banyan' || id === 'pond') return st.set({ dialog: 'focus', focusPlace: id }); if (id === 'field' && g) return st.say(fieldText(field(g), E.closedDays(g.season))); if (id === 'well' && g) return st.say(g.season.jobs[3]?.credit ? 'The well feeds the channel to your field.' : 'The well gets dug on day 3.'); if (LINES[id]) st.say(LINES[id]);
+    if (id === 'banyan' || id === 'pond') return st.set({ dialog: 'focus', focusPlace: id }); if (id === 'field' && g) return st.say(fieldText(field(g), E.closedDays(g.season))); if (id === 'sign' && g) return st.say(jobLine(g)); if (id === 'well' && g) return st.say(wellDug(field(g)) ? 'The well feeds the channel to your field.' : wellSoon(g.season.day)); if (LINES[id]) st.say(LINES[id]);
   };
   useEffect(() => { if (!s.said) return; const t = setTimeout(() => s.set({ said: '' }), 5200); return () => clearTimeout(t); }, [s.said]);
 

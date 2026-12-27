@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Batch, box, cap, cyl, dome, foliage, frond, ico, lathe, limb, rbox, rough, sph, torus, type V3 } from './geo';
 import { G, NOISE, SHARED, SKY, patch } from './glsl';
 import type { Planting } from '../engine/types';
-import { BANYAN, BELL, FLOOR, FLOOR_R, HORSES, HOUSE, KOLAM, LAND, PALMS, PATHS, PLOTS_AT, POND, RX, RZ, SHED, TULASI, WELL, groundY, hyp, inField, inHouse, inNursery, pathDist, pondDist, rim } from './map';
+import { BANYAN, BELL, FLOOR, FLOOR_R, HORSES, HOUSE, KOLAM, LAND, PALMS, PATHS, PLOTS_AT, POND, RX, RZ, SHED, SIGN, TULASI, WELL, groundY, hyp, inField, inHouse, inNursery, pathDist, pondDist, rim } from './map';
 import { rng } from '../engine/kolam';
 
 /** Top-down painting of the ground: grass washes, worn paths, swept courtyard. */
@@ -355,7 +355,7 @@ export function buildScenery(b: Batch, l: Batch) {
     else foliage(l, [ex, groundY(ex, ez) + 0.35, ez], [0.6 + b.rand() * 0.4, 0.5 + b.rand() * 0.25, 0.6 + b.rand() * 0.3], 120, 0.3, ['#3f7f33', '#5c9b3c', '#7fb84a'], { sway: 0.14, flower: ['#e63b5a', '#ffb01f', '#fff4e0', '#e0399a'][i % 4], flowerRate: i % 2 ? 0.16 : 0 });
   }
   // Signboard by the field, clay pots by the path
-  b.add(cyl(0.05, 0.06, 1.1, 7), '#7b5636', { at: [-4.4, 0.55, 5.9] }); b.add(rbox(1.0, 0.5, 0.08, 0.04), '#a8723f', { at: [-4.4, 1.05, 5.94], rot: [0, 0.25, 0.03] }); b.add(rbox(0.86, 0.36, 0.03, 0.02), '#f1dcb0', { at: [-4.385, 1.05, 5.99], rot: [0, 0.25, 0.03] });
+  b.add(cyl(0.06, 0.07, 1.3, 7), '#7b5636', { at: [SIGN.at[0], 0.65, SIGN.at[1]] }); b.add(rbox(1.44, 0.88, 0.08, 0.04), '#a8723f', { at: [SIGN.at[0], 1.22, SIGN.at[1] + 0.04], rot: SIGN.turn });
 
   // Far islands and hills, softened by the fog
   islet(b, l, [-40, -4, -96], 17, 21, 6, 6); gopuram(b, [-40, -3.4, -98], 1.35);

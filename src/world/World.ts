@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CloseReport } from '../engine/engine';
 import { jobFor } from '../engine/plan';
-import { EMPTY, jobParam, type SceneParams } from '../engine/params';
+import { EMPTY, jobParam, wellDug, type SceneParams } from '../engine/params';
 import { rng } from '../engine/kolam';
 import type { CropDay, Look, Planting, PlotId, ShopId } from '../engine/types';
 import { Air, Bursts } from './effects';
@@ -11,7 +11,8 @@ import { G, leafMaterial, solidMaterial, swayDepth } from './glsl';
 import { buildFlowers, buildGrass, buildGround, buildLand, buildPlants, buildPond, buildScenery, paintGround, uFoot } from './island';
 import { buildDesk } from './desk';
 import { placeOf, placesOn, type Place, type PlaceId } from './places';
-import { BANYAN, BELL, FIELD, FLOOR, HORSES, HOUSE, KOLAM, KOLAM_R, LAND, NURSERY, PLOTS_AT, POND, RX, RZ, SHED, TULASI, WELL, groundY, inField, walkable } from './map';
+import { Signboard } from './sign';
+import { BANYAN, BELL, FIELD, FLOOR, HORSES, HOUSE, KOLAM, KOLAM_R, LAND, NURSERY, PLOTS_AT, POND, RX, RZ, SHED, SIGN, TULASI, WELL, groundY, inField, walkable } from './map';
 import { Post, type Quality } from './post';
 import { DEFAULT_LOOK, Human, PAATTI, animCattle, animDog, animHen, makeCattle, makeDog, makeHen, makePeacock, makePlough, villager, type Beast, type Pose, type Tool } from './rigs';
 import { KEYS, Sky, SkyState, skyAt, type KeyName } from './sky';
@@ -42,7 +43,7 @@ export class World {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(36, 1, 0.3, 900);
-  private post: Post; private sky: Sky; private farm: Farm; private kolam = new Kolam3D(); private lamps = new Lamps(); private burst = new Bursts(); private air = new Air();
+  private post: Post; private sky: Sky; private farm: Farm; private kolam = new Kolam3D(); private lamps = new Lamps(); private burst = new Bursts(); private air = new Air(); private sign = new Signboard();
   private cur: SceneParams = { ...EMPTY }; private goal: SceneParams = { ...EMPTY }; private hold = new Set<keyof SceneParams>(); private shown: SceneParams | null = null; private working: { job: CropDay; left: number; puff: number } | null = null; private rate = 2.4;
   private st!: WorldState; mode: Mode = 'intro'; private time = 0; private last = 0;
   me: Actor; private paatti: Human; private team = new THREE.Group(); private bulls: Beast[] = []; private teamWalk = 0; private hens: { b: Beast; to: THREE.Vector3; wait: number }[] = []; private dog: Beast; private peacock: ReturnType<typeof makePeacock>; private cow: Beast; private calf: Beast; private crowd: Actor[] = [];
@@ -74,7 +75,7 @@ export class World {
     this.scene.add(buildGrass(paint, 21000), buildPond());
     this.flowers = buildFlowers(); this.scene.add(this.flowers.mesh);
     this.farm = new Farm(solid); this.farm.foot = uFoot; this.scene.add(this.farm.group);
-    this.scene.add(this.lantern, this.kolam.group, this.lamps.group, this.burst.mesh, this.air.group);
+    this.scene.add(this.lantern, this.kolam.group, this.lamps.group, this.burst.mesh, this.air.group, this.sign.mesh);
 
     // things that are bought
     const land = new THREE.Group(), l1 = new Batch(), l2 = new Batch(); buildLand(l1, l2); add(l1, solid, land); add(l2, leaf, land); land.add(buildGrass(paint, 4200, true)); land.visible = false; this.scene.add(land); this.owned.land = land;
@@ -125,7 +126,7 @@ export class World {
     mk('banyan', 'Banyan: start a focus session', [BANYAN[0], 4.6, BANYAN[1]], [8, 7, 7]); mk('well', 'The well', [WELL[0], 1.4, WELL[1]], [3.4, 3, 3.4]); mk('bell', 'Ring the bell', [BELL[0], 1.5, BELL[1]], [2.2, 3, 1.4]);
     mk('bulls', 'Say hello to the bullocks', [SHED[0], 1.2, SHED[1] + 0.9], [4.6, 2.6, 2.6]); mk('pond', 'Lotus pond: a quiet place to focus', [POND.x, 0, POND.z], [8.4, 0.7, 4.6]); mk('horses', 'Ayyanar’s horses, guarding the farm', [HORSES[0], 1.4, HORSES[1]], [3.4, 3, 2]);
     mk('field', 'Your field', [FIELD.x, 0.3, FIELD.z], [FIELD.w, 0.9, FIELD.d]); mk('nursery', 'Nursery bed', [NURSERY.x, 0.2, NURSERY.z], [NURSERY.w, 0.6, NURSERY.d]); mk('floor', 'Threshing floor', [FLOOR[0], 0.3, FLOOR[1]], [5.4, 0.7, 5.4]); mk('tulasi', 'Tulasi plant', [TULASI[0], 1, TULASI[1]], [1.3, 2.2, 1.3]);
-    mk('dog', 'Pet the dog', [0, 0, 0], [1.6, 1.6, 1.6]); mk('peacock', 'Greet the peacock', this.peacock.root.position.toArray(), [2, 2.6, 2]); mk('cow', 'Pet the cow', [6, 1.2, -10.2], [4, 2.4, 3]);
+    mk('sign', 'Today’s farm job', [SIGN.face[0], 0.9, SIGN.face[2]], [1.5, 1.6, 0.5]); mk('dog', 'Pet the dog', [0, 0, 0], [1.6, 1.6, 1.6]); mk('peacock', 'Greet the peacock', this.peacock.root.position.toArray(), [2, 2.6, 2]); mk('cow', 'Pet the cow', [6, 1.2, -10.2], [4, 2.4, 3]);
     for (let i = 0; i < this.lamps.max; i++) { const m = new THREE.Mesh(sph(0.42, 8, 6), new THREE.MeshBasicMaterial({ visible: false })); m.userData = { id: 'lamp', index: i }; this.scene.add(m); this.lampPicks.push(m); }
   }
 
@@ -134,6 +135,7 @@ export class World {
     const first = !this.st; const prev = this.st; this.st = s;
     if (!prev || JSON.stringify(prev.look) !== JSON.stringify(s.look)) this.me.h.setLook(s.look);
     if (this.mode !== 'scene') { this.goal = this.shown ?? s.params; this.kolamTo = s.frac; if (!prev || prev.seed !== s.seed) this.kolam.set(s.seed); this.lamps.set(s.lamps); }
+    this.sign.show(s.job);
     this.lamps.pos.forEach((p, i) => this.lampPicks[i].position.copy(p).setY(0.3)); this.lampPicks.forEach((m, i) => (m.visible = i < this.lamps.n));
     for (const k of ['hens', 'dog', 'peacock', 'lanterns', 'swing', 'cattle']) this.owned[k].visible = s.owned.includes(k as ShopId);
     for (const m of this.picks) { const k = ({ dog: 'dog', peacock: 'peacock', cow: 'cattle' } as Record<string, ShopId>)[m.userData.id]; if (k) m.visible = s.owned.includes(k); }
@@ -157,7 +159,7 @@ export class World {
   mapPlaces(): { id: PlaceId; x: number; y: number }[] {
     const s = this.mapShot(), { l, r, t, b } = this.boxes, W = this.canvas.clientWidth, H = this.canvas.clientHeight, c = new THREE.PerspectiveCamera(s.fov, W / Math.max(1, H), 0.3, 900), at = new THREE.Vector3(...(s.t as [number, number, number])), ce = Math.cos(s.el);
     c.position.set(at.x + Math.sin(s.az) * ce * s.dist, Math.sin(s.el) * s.dist, at.z + Math.cos(s.az) * ce * s.dist); c.lookAt(at); c.setViewOffset(W, H, -(l - r) / 2, -(t - b) / 2, W, H); c.updateMatrixWorld();
-    return placesOn(this.st?.owned ?? []).map((p) => { const v = new THREE.Vector3(...p.at).project(c); return { id: p.id, x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H }; });
+    return placesOn(this.st?.owned ?? [], !!this.st && wellDug(this.st.params)).map((p) => { const v = new THREE.Vector3(...p.at).project(c); return { id: p.id, x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H }; });
   }
 
   /** Walks the farmer to a focus place and sits them at the desk. `there` skips the walk. */

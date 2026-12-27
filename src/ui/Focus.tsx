@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { clockText, FOCUS, minutesDone, pauseRun, resumeRun, spanText, timeLeft, type FocusRun, type PlaceId } from '../engine/focus';
 import type { GameState } from '../engine/types';
-import { lampsOf, useStore } from '../store';
+import { wellDug, wellSoon } from '../engine/params';
+import { field, lampsOf, useStore } from '../store';
 import { sound } from '../audio/audio';
 import { BANYAN, BRIDGE, FIELD, FLOOR, FLOOR_R, HOUSE, LAND, NURSERY, PATHS, POND, RX, RZ, WELL, rim } from '../world/map';
 import { placeOf, PLACES, placesOn } from '../world/places';
@@ -49,16 +50,16 @@ function FlatFarm({ land, transform }: { land: boolean; transform: string }) {
 const DOCK = { t: 64, b: 178 };
 /** Step 2: the farm from above, with a button on every place to sit. */
 export function PlacePicker({ g, world, flat }: { g: GameState; world: RefObject<World | null>; flat: boolean }) {
-  const s = useStore(), d = s.focusDraft, here = placesOn(g.owned), [at, setAt] = useState<PlaceId>(() => here.find((p) => p.id === d?.place)?.id ?? 'banyan'), p = placeOf(at), box = useRef<HTMLDivElement>(null);
+  const s = useStore(), d = s.focusDraft, well = wellDug(field(g)), here = placesOn(g.owned, well), [at, setAt] = useState<PlaceId>(() => here.find((p) => p.id === d?.place)?.id ?? 'banyan'), p = placeOf(at), box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ W: innerWidth, H: innerHeight }), [spots, setSpots] = useState<{ id: PlaceId; x: number; y: number }[] | null>(null), land = g.owned.includes('land'), W = size.W, H = size.H, view = flatView(land, W, H, DOCK);
   useEffect(() => { const f = () => setSize({ W: innerWidth, H: innerHeight }); addEventListener('resize', f); return () => removeEventListener('resize', f); }, []);
   // After the app has turned the camera to look down
-  useEffect(() => { if (flat) { setSpots(null); return; } const f = requestAnimationFrame(() => setSpots(world.current?.mapPlaces() ?? null)); return () => cancelAnimationFrame(f); }, [W, H, flat, g.owned.length]);
+  useEffect(() => { if (flat) { setSpots(null); return; } const f = requestAnimationFrame(() => setSpots(world.current?.mapPlaces() ?? null)); return () => cancelAnimationFrame(f); }, [W, H, flat, here.length]);
   useLayoutEffect(() => { box.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true }); }, []);
   useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) s.set({ view: 'home', dialog: null }); }; addEventListener('keydown', key); return () => removeEventListener('keydown', key); }, []);
   const points = here.map((x) => { const q = spots?.find((y) => y.id === x.id); return q && !flat ? { x: q.x, y: q.y } : view.at([x.at[0], x.at[2]]); });
   const w = W < 500 ? 104 : 112, labels = useMemo(() => spread(points, w, 44, { l: 8, t: DOCK.t, r: W - 8, b: H - DOCK.b }), [W, H, spots, flat, here.length]);
-  const missing = PLACES.filter((x) => !here.includes(x)), draft = d ?? { label: '', minutes: FOCUS.usual };
+  const missing = PLACES.filter((x) => x.needs && !here.includes(x)), draft = d ?? { label: '', minutes: FOCUS.usual };
   return (
     <section className="place-map" aria-label="Choose a place to sit">
       <h1>Where do you want to sit?</h1>
@@ -66,6 +67,7 @@ export function PlacePicker({ g, world, flat }: { g: GameState; world: RefObject
       <div className="pins" ref={box}>{here.map((x, i) => <button key={x.id} aria-pressed={x.id === at} aria-label={`${x.name}. ${x.line}`} style={{ left: labels[i].x, top: labels[i].y, width: w }} onClick={() => { setAt(x.id); sound.play('click'); }}>{x.short}</button>)}</div>
       <div className="place-dock">
         <p aria-live="polite"><b>{p.name}</b><span>{p.line}</span></p>
+        {!well && <small>{wellSoon(g.season.day)} You can sit there once it’s done.</small>}
         {missing.length > 0 && <small>{missing.map((x) => ({ swing: 'the swing', mango: 'the mango grove' } as Record<string, string>)[x.id]).join(' and ').replace(/^t/, 'T')} will be here too, once {missing.length > 1 ? 'they are' : 'it is'} on your farm.</small>}
         <div className="row"><button className="btn main" onClick={() => { s.startFocus({ ...draft, place: at }); sound.play('bell'); }}>Start {spanText(draft.minutes)}</button><button className="btn" onClick={() => s.set({ view: 'home', dialog: 'focus', focusDraft: { ...draft, place: at } })}>Back</button></div>
       </div>

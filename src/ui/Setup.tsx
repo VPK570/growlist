@@ -38,8 +38,8 @@ const SLOTS: [ExtraSlot, string][] = [['flower', 'Flowers'], ['ears', 'Earrings'
 export function Looks({ look: given, set, owned = [] }: { look: Look; set: (l: Look) => void; /** What was bought in the shop, which is offered along with everything free. */ owned?: readonly ShopId[] }) {
   const look = migrateLook(given), g = look.gender, { top, bottom } = look.clothes, kept = useRef<Partial<Record<Gender, Look>>>({});
   const tops = choices(TOPS, g, owned), beards = choices(BEARDS, g), extras = choices(EXTRAS, g, owned), single = extras.filter((x) => !SLOTS.some(([s]) => s === EXTRAS[x].slot) && !EXTRAS[x].always?.includes(g));
-  // Going back to an earlier choice brings its clothes back. A mix of both starts from what is on now.
-  const setGender = (gender: Gender) => { kept.current[g] = look; set(change(kept.current[gender] ?? (gender === 'any' ? look : startLook(gender)), { gender, skin: look.skin, hairColour: look.hairColour })); };
+  // Going back to an earlier choice brings its clothes back
+  const setGender = (gender: Gender) => { kept.current[g] = look; set(change(kept.current[gender] ?? startLook(gender), { gender, skin: look.skin, hairColour: look.hairColour })); };
   const dress = (p: Partial<Look['clothes']>) => set(change(look, { clothes: { ...look.clothes, ...p } }));
   return <>
     <Pick label="Your farmer" options={named(GENDERS)} value={g} set={setGender} />

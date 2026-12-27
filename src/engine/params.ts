@@ -1,4 +1,4 @@
-import { closedDays } from './engine';
+import { closedDays, RULES } from './engine';
 import { RICE, SEASON_DAYS } from './plan';
 import type { CropDay, Season } from './types';
 
@@ -111,7 +111,9 @@ export function fieldAfter(season: Season, day: number, live = 0, plan: CropDay[
   const [ploughDay] = act('plough'), [sowDay] = act('sow'), [plantDay] = act('transplant'), [buildDay, repairDay] = act('build'), [drainDay] = act('drain'), [levelDay] = act('level');
   p.plough = share(ploughDay);
   p.level = share(levelDay);
-  p.well = share(act('dig')[0]);
+  // A well is one thing and not land. Once its day has closed, a day of work leaves it finished, and one that was only started is finished by the time water is first drawn from it
+  const [digDay] = act('dig'), dug = share(digDay), drawn = plan.find((j) => j.site === 'well' && j.action === 'water')?.day;
+  p.well = (n >= digDay && dug * 100 >= RULES.work) || (dug && drawn && front >= drawn) ? 1 : dug;
   p.bunds = share(buildDay);
   if (repairDay) { p.wear = smooth(repairDay - 5, repairDay - 1, n); p.mended = share(repairDay); }
 
@@ -195,6 +197,11 @@ export function fieldAfter(season: Season, day: number, live = 0, plan: CropDay[
   }
   return p;
 }
+
+/** Whether the well is finished, with water and a bucket. */
+export const wellDug = (p: SceneParams) => p.well > 0.985;
+/** What to say about a well that is not there yet. */
+export const wellSoon = (day: number, plan: CropDay[] = RICE) => { const d = plan.find((j) => j.action === 'dig')!.day; return day > d ? 'The well isn’t finished yet.' : day === d ? 'The well gets dug today.' : `The well gets dug on day ${d}.`; };
 
 /** One plain line about the field, for the status text and screen readers. */
 export function fieldText(p: SceneParams, day: number): string {
