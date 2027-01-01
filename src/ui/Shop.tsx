@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import * as E from '../engine/engine';
-import { canWear, wornBy } from '../engine/look';
+import { canWear, GENDERS, wornBy } from '../engine/look';
 import { GROUPS, plantsOf, PLOTS, SHOP, shopItem, type ShopGroup, type ShopItem } from '../engine/shop';
+import { fertilizerLine } from '../engine/reminders';
 import type { GameState, PlotId, ShopId } from '../engine/types';
-import { Dialog, Icon, plural } from './bits';
+import { Count, Dialog, Icon } from './bits';
 import type { Hands } from './Planner';
 import { Picture } from './pictures';
 
@@ -49,13 +50,13 @@ function Card({ g, item, buy }: { g: GameState; item: ShopItem; buy: Buy }) {
       <Picture id={item.id} />
       <div>
         <h4>{item.name}</h4><p>{item.text}</p>
-        {who && !fits && <p className="fine">Only for {who[0] === 'woman' ? 'a woman' : 'a man'} or a mix of both. Your farmer is {g.look.gender === 'woman' ? 'a woman' : 'a man'} now, which you can change in the character screen.</p>}
+        {who && !fits && <p className="fine">Only for a {GENDERS[who[0]].name.toLowerCase()} farmer. Yours is {GENDERS[g.look.gender].name.toLowerCase()} now, which you can change in the character screen.</p>}
         <div className="pay">{item.plant ? <PlantBuy g={g} item={item} buy={buy} /> : have ? <p className="have"><Icon n="tick" s={18} />{who ? 'Yours' : 'On your farm'}</p> : <BuyButton g={g} id={item.id} buy={buy} />}</div>
       </div>
     </li>
   );
 }
-const Cards = ({ g, items, buy }: { g: GameState; items: ShopItem[]; buy: Buy }) => <ul className="cards">{items.map((x) => <Card key={x.id} g={g} item={x} buy={buy} />)}</ul>;
+const Cards = ({ g, items, buy }: { g: GameState; items: ShopItem[]; buy: Buy }) => <ul className={`cards ${items.length < 5 ? 'few' : ''}`}>{items.map((x) => <Card key={x.id} g={g} item={x} buy={buy} />)}</ul>;
 
 /** What to say after buying something, and what the button next to it does. */
 function thanks(id: ShopId, plot?: PlotId): { text: string; look?: string } {
@@ -78,7 +79,7 @@ export function Shop({ g, hands, close }: { g: GameState; hands: Hands; close: (
   return (
     <Dialog title="Shop" onClose={close} className="large shop">
       <div className="shop-top">
-        <p className="purse"><Icon n="coin" /><b>{points}</b> points to spend</p>
+        <p className="purse"><Icon n="coin" /><b><Count n={points} /></b> points to spend</p>
         <nav aria-label="Shop sections">{GROUPS.map((x) => <button key={x.id} aria-current={x.id === group ? 'true' : undefined} onClick={() => { hands.click(); setGroup(x.id); }}>{x.name}</button>)}</nav>
       </div>
       <section key={group} aria-label={GROUPS.find((x) => x.id === group)!.name}>
@@ -88,7 +89,7 @@ export function Shop({ g, hands, close }: { g: GameState; hands: Hands; close: (
         </> : <>
           <h3>{GROUPS.find((x) => x.id === group)!.name}</h3>
           {(group === 'dresses' || group === 'ornaments') && <p className="hint">What you buy is added to the character screen. Everything already there stays free.</p>}
-          {group === 'supplies' && <p className="hint">You have {plural(g.bags, 'fertilizer bag')}.</p>}
+          {group === 'supplies' && <p className="hint">{fertilizerLine(g)}.</p>}
           <Cards g={g} items={items} buy={buy} />
         </>}
       </section>

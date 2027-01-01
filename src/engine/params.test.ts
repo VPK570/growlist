@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { closedDays, newSeason } from './engine';
-import { fieldAfter, fieldText, jobParam } from './params';
+import { fieldAfter, fieldText, jobParam, wellDug, wellSoon } from './params';
 import { RICE } from './plan';
 import type { CropDay, DayResult, JobRecord, Season } from './types';
 
@@ -36,7 +36,8 @@ for (const [name, plan] of [['the current plan', RICE], ['the plan before issue 
       for (const x of [0, 0.25, 0.5, 0.75, 1]) {
         const after = season(job.day, { [job.day]: x });
         if (job.day === 30) { if (!x) continue; after.status = 'harvested'; }
-        expect(done(fieldAfter(after, job.day, 0, plan)[k])).toBeCloseTo(x);
+        // A day of work leaves a whole well, and not three quarters of one
+        expect(done(fieldAfter(after, job.day, 0, plan)[k])).toBeCloseTo(job.action === 'dig' && x >= 0.75 ? 1 : x);
       }
     });
     it('closing a day keeps the share that was already on the field', () => {
@@ -117,4 +118,16 @@ describe('saves from before', () => {
     expect(fieldAfter({ ...s, damage: 0.5 }, 12).damage).toBe(0.5);
     expect(fieldText(fieldAfter({ ...s, damage: 0.5 }, 12), 12)).toContain('50% of the crop has died');
   });
+});
+
+describe('the well', () => {
+  const dug = (closed: number, credits: Record<number, number | JobRecord> = {}, live = 0) => wellDug(fieldAfter(season(closed, credits), closed, live));
+  it('is there once it is dug, and not on the days before', () => {
+    expect([0, 1, 2].map((d) => dug(d))).toEqual([false, false, false]); expect(dug(2, {}, 0.75)).toBe(false); expect(dug(2, {}, 1)).toBe(true); expect(dug(3)).toBe(true); expect(dug(3, { 3: 0.75 })).toBe(true);
+  });
+  it('waits when the day was missed, and is there when it is dug late', () => {
+    expect([3, 5, 12].map((d) => dug(d, { 3: 0 }))).toEqual([false, false, false]); expect(dug(5, { 3: { credit: 0.5, cap: 0.5, why: 'late' } })).toBe(true);
+  });
+  it('one that was only started is finished by the first watering from it', () => { expect(dug(6, { 3: 0.3 })).toBe(false); expect(dug(7, { 3: 0.3 })).toBe(true); });
+  it('says when it will be there', () => { expect(wellSoon(1)).toContain('day 3'); expect(wellSoon(3)).toContain('today'); expect(wellSoon(6)).toContain('isn’t finished'); });
 });

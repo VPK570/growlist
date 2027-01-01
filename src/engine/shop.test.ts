@@ -8,7 +8,7 @@ import type { GameState, PlotId, ShopId } from './types';
 
 const NEW: ShopId[] = ['silkSaree', 'silkSkirt', 'silkVeshti', 'jubba', 'templeNecklace', 'nethiChutti', 'goldChain', 'kaappu'];
 const wearables = SHOP.filter((x) => x.group === 'dresses' || x.group === 'ornaments').map((x) => x.id);
-function farm(points = 5000, gender: 'woman' | 'man' | 'any' = 'woman'): GameState {
+function farm(points = 5000, gender: 'woman' | 'man' = 'woman'): GameState {
   const g = newGame({ farmerName: 'T', look: startLook(gender), goals: [{ title: 'G', steps: ['a', 'b', 'c'] }], habits: [], startDate: '2026-01-01' });
   g.ledger[0].amount = points; return g;
 }
@@ -38,14 +38,14 @@ describe('dresses and ornaments', () => {
     g = buy(g, 'silkSaree');
     expect(owns(g, 'silkSaree')).toBe(true); expect(balance(g)).toBe(5000 - shopItem('silkSaree').price);
     expect(everything(g).filter((x) => !free.includes(x))).toEqual(['silkSaree']);
-    expect(choices(BOTTOMS, 'man', g.owned)).not.toContain('silkSaree'); expect(choices(BOTTOMS, 'any', g.owned)).toContain('silkSaree');
+    expect(choices(BOTTOMS, 'man', g.owned)).not.toContain('silkSaree'); expect(choices(BOTTOMS, 'woman', g.owned)).toContain('silkSaree');
   });
   it('cannot be bought twice or without the points', () => {
     const g = buy(farm(), 'goldChain'); expect(canBuy(g, 'goldChain')).toEqual({ ok: false, why: 'Yours' }); expect(buy(g, 'goldChain')).toBe(g);
     const poor = farm(shopItem('goldChain').price - 1); expect(canBuy(poor, 'goldChain').why).toBe('1 points short'); expect(buy(poor, 'goldChain')).toBe(poor);
   });
   it('can be put on, in a colour they come in, and stay on after saving', () => {
-    for (const id of wearables) for (const gender of ['woman', 'man', 'any'] as const) for (const colour of Object.keys(CLOTH) as (keyof typeof CLOTH)[]) {
+    for (const id of wearables) for (const gender of ['woman', 'man'] as const) for (const colour of Object.keys(CLOTH) as (keyof typeof CLOTH)[]) {
       const start = startLook(gender), l = migrateLook({ ...start, clothes: { top: { ...start.clothes.top, colour }, bottom: { ...start.clothes.bottom, colour } } }), on = putOn(l, id), worn = [on.clothes.top.id, on.clothes.bottom.id, ...on.extras] as string[];
       expect(worn.includes(id)).toBe(canWear(id, gender)); if (!canWear(id, gender)) expect(on).toBe(l);
       expect(TOPS[on.clothes.top.id].colours).toContain(on.clothes.top.colour); expect(BOTTOMS[on.clothes.bottom.id].colours).toContain(on.clothes.bottom.colour);

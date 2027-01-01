@@ -141,8 +141,8 @@ export type PlantId = 'hibiscus' | 'croton' | 'oleander' | 'waterLily' | 'reeds'
 export type PlotId = 'stepsLeft' | 'stepsRight' | 'sideWall' | 'tulasi' | 'yardEdge' | 'yardCorner' | 'pondFar' | 'pondLeft' | 'pondRight' | 'pondFront';
 export interface Planting { id: PlantId; plot: PlotId }
 
-/** Who the farmer is. This decides which choices are offered; 'any' picks from both lists. */
-export type Gender = 'woman' | 'man' | 'any';
+/** Who the farmer is. This decides which choices are offered. */
+export type Gender = 'man' | 'woman';
 export type SkinId = 'deep' | 'brown' | 'warm' | 'light' | 'fair';
 export type HairId = 'bun' | 'braid' | 'free' | 'doubleBraid' | 'sidePart' | 'slicked' | 'curly' | 'longTied';
 export type HairColourId = 'black' | 'darkBrown' | 'brown' | 'grey' | 'plum';

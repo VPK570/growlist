@@ -18,11 +18,12 @@ function valid(l: Look) {
 }
 
 describe('what can be chosen', () => {
-  it('gives each gender its own list and the third option both', () => {
+  it('gives each gender its own list, and everything is on one of them', () => {
     expect(choices(HAIRS, 'woman')).toEqual(['bun', 'braid', 'free', 'doubleBraid']);
     expect(choices(HAIRS, 'man')).toEqual(['sidePart', 'slicked', 'curly', 'longTied']);
     expect(choices(BOTTOMS, 'woman')).toEqual(['saree', 'halfSaree']); expect(choices(TOPS, 'man')).toEqual(['shirt', 'tshirt']); expect(choices(BEARDS, 'woman')).toEqual(['none']);
-    for (const list of [HAIRS, BEARDS, TOPS, BOTTOMS, EXTRAS]) expect(choices(list as typeof HAIRS, 'any', SHOP.map((x) => x.id))).toEqual(Object.keys(list));
+    for (const list of [HAIRS, BEARDS, TOPS, BOTTOMS, EXTRAS]) expect(new Set((['man', 'woman'] as const).flatMap((g) => choices(list as typeof HAIRS, g, SHOP.map((x) => x.id))))).toEqual(new Set(Object.keys(list)));
+    expect(Object.values(GENDERS).map((g) => g.name)).toEqual(['Male', 'Female']);
   });
   it('offers the agreed colours', () => {
     for (const id of ['saree', 'halfSaree'] as const) expect(BOTTOMS[id].colours).toEqual(['pink', 'white', 'green', 'blue']);
@@ -34,10 +35,11 @@ describe('what can be chosen', () => {
 
 describe('extras', () => {
   it('wears several together and swaps within a slot', () => {
-    let l = startLook('any'); for (const x of ['jasmine', 'glasses', 'towel', 'watch', 'jhumka', 'bangles'] as const) l = wear(l, x);
-    expect(l.extras).toEqual(['jasmine', 'jhumka', 'glasses', 'towel', 'watch', 'bangles']);
+    let l = startLook('woman'); for (const x of ['jasmine', 'glasses', 'jhumka'] as const) l = wear(l, x);
+    expect(l.extras).toEqual(['jasmine', 'jhumka', 'roundBindi', 'glasses', 'bangles']);
     l = wear(l, 'rose'); expect(l.extras).toContain('rose'); expect(l.extras).not.toContain('jasmine'); valid(l);
-    expect(takeOff(l, 'flower').extras).toEqual(['jhumka', 'glasses', 'towel', 'watch', 'bangles']);
+    expect(takeOff(l, 'flower').extras).toEqual(['jhumka', 'roundBindi', 'glasses', 'bangles']);
+    let m = startLook('man'); for (const x of ['glasses', 'watch', 'jasmine'] as const) m = wear(m, x); expect(m.extras).toEqual(['glasses', 'towel', 'watch']);
   });
   it('keeps bangles on women', () => { expect(takeOff(startLook('woman'), 'bangles').extras).toContain('bangles'); expect(migrateLook({ ...startLook('woman'), extras: [] }).extras).toEqual(['bangles']); });
 });
@@ -46,13 +48,13 @@ describe('changing gender', () => {
   it('keeps what fits and replaces the rest', () => {
     const w = change({ ...startLook('man'), skin: 'deep', beard: 'full', extras: ['glasses', 'towel'] }, { gender: 'woman' });
     valid(w); expect(w).toMatchObject({ skin: 'deep', beard: 'none', extras: ['glasses', 'bangles'], clothes: { top: { id: 'blouse' }, bottom: { id: 'saree' } } });
-    const a = change(startLook('woman'), { gender: 'any' }); expect(a).toEqual({ ...startLook('woman'), gender: 'any' });
   });
 });
 
 describe('looks from older saves', () => {
-  it('turns every old look into a valid one', () => {
-    for (let skin = 0; skin < 5; skin++) for (let hair = 0; hair < 6; hair++) for (let outfit = 0; outfit < 4; outfit++) for (let outfitColour = 0; outfitColour < 8; outfitColour++) for (let extra = 0; extra < 5; extra++) {
+  // One test for each skin tone, so that none of them gets near the time limit on a busy computer.
+  it.each([0, 1, 2, 3, 4])('turns every old look with skin %i into a valid one', (skin) => {
+    for (let hair = 0; hair < 6; hair++) for (let outfit = 0; outfit < 4; outfit++) for (let outfitColour = 0; outfitColour < 8; outfitColour++) for (let extra = 0; extra < 5; extra++) {
       const l = migrateLook(old({ skin, hair, hairColour: skin, outfit, outfitColour, extra })); valid(l);
       expect(l.skin).toBe(Object.keys(SKINS)[skin]); expect(l.hairColour).toBe(Object.keys(HAIR_COLOURS)[skin]); expect(l.clothes.bottom.id).toBe(['veshti', 'saree', 'halfSaree', 'lungi'][outfit]);
       if (extra === 1) expect(l.extras).toContain('glasses');
@@ -66,9 +68,18 @@ describe('looks from older saves', () => {
   it('keeps a saree, its colour and the jasmine', () => {
     expect(migrateLook(old({ outfit: 1, outfitColour: 2, hair: 3 }))).toEqual({ gender: 'woman', skin: 'brown', hair: 'bun', hairColour: 'black', beard: 'none', clothes: { top: { id: 'blouse', colour: 'gold' }, bottom: { id: 'saree', colour: 'blue' } }, extras: ['jasmine', 'smallEarrings', 'roundBindi', 'bangles'] });
   });
-  it('uses the third option when hair and clothes come from different lists', () => {
-    expect(migrateLook(old({ outfit: 1, hair: 4 }))).toMatchObject({ gender: 'any', hair: 'curly', clothes: { bottom: { id: 'saree' } } });
-    expect(migrateLook(old({ outfit: 3, hair: 2 }))).toMatchObject({ gender: 'any', hair: 'braid', clothes: { bottom: { id: 'lungi' } } });
+  it('goes by the clothes when the hair is from the other list', () => {
+    expect(migrateLook(old({ outfit: 1, hair: 4 }))).toMatchObject({ gender: 'woman', hair: 'free', clothes: { bottom: { id: 'saree' } } });
+    expect(migrateLook(old({ outfit: 3, hair: 2 }))).toMatchObject({ gender: 'man', hair: 'longTied', clothes: { bottom: { id: 'lungi' } } });
+  });
+  it('gives a farmer saved as a mix of both a full outfit from the list their clothes are on', () => {
+    const mix = (bottom: string, top: string, p: object = {}) => migrateLook({ ...startLook('man'), gender: 'any', clothes: { top: { id: top, colour: 'red' }, bottom: { id: bottom, colour: 'green' } }, ...p });
+    for (const b of Object.keys(BOTTOMS) as (keyof typeof BOTTOMS)[]) for (const t of Object.keys(TOPS)) for (const hair of Object.keys(HAIRS)) {
+      const l = mix(b, t, { hair, skin: 'deep', beard: 'full', extras: ['jasmine', 'towel', 'glasses', 'goldChain'] });
+      expect(l.gender).toBe(BOTTOMS[b].for[0]); expect(l.clothes.bottom.id).toBe(b); expect(l.skin).toBe('deep'); expect(l.extras).toEqual(expect.arrayContaining(['glasses', 'goldChain'])); expect(migrateLook(l)).toEqual(l);
+    }
+    valid(mix('saree', 'shirt')); valid(mix('lungi', 'blouse', { hair: 'bun' }));
+    expect(migrateLook({ gender: 'any', clothes: { top: { id: 'blouse' } } }).gender).toBe('woman'); expect(migrateLook({ gender: 'any', clothes: {}, hair: 'bun' }).gender).toBe('woman'); expect(migrateLook({ gender: 'any', clothes: {} }).gender).toBe('man');
   });
   it('drops the straw hat, headphones and turban', () => {
     expect(migrateLook(old({ extra: 3 })).extras).toEqual([]); expect(migrateLook(old({ extra: 4 })).extras).toEqual([]);

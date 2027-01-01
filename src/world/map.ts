@@ -17,6 +17,8 @@ export const SHED: P2 = [1.6, -11];
 export const BELL: P2 = [-6.6, 9.6];
 export const HORSES: P2 = [-9.2, 13.2];
 export const TULASI: P2 = [-6.3, -3.4];
+/** The signboard by the path: its post, and the middle and turn of the side with the writing. */
+export const SIGN: { at: P2; face: [number, number, number]; turn: [number, number, number] } = { at: [-4.4, 5.9], face: [-4.38, 1.22, 5.995], turn: [0, 0.25, 0.03] };
 export const LAND = { x: 37.5, z: 1.5, r: 9.5 };
 export const BRIDGE: [P2, P2] = [[20.2, 2.6], [29.4, 2.2]];
 export const LANTERNS: P2[] = [[-14.2, -4.4], [-16.2, 0.4], [-16.4, 4.6]];
@@ -78,7 +80,7 @@ export function groundY(x: number, z: number) {
 export const BLOCKS: [number, number, number][] = [
   [HOUSE[0], HOUSE[1], 3.6], [HOUSE[0] - 2.6, HOUSE[1] + 0.6, 2.9], [HOUSE[0] + 2.6, HOUSE[1] + 0.6, 2.9],
   [BANYAN[0], BANYAN[1], 2.15], [WELL[0], WELL[1], 1.6], [SHED[0], SHED[1] - 0.4, 2.6], [TULASI[0], TULASI[1], 0.75],
-  [BELL[0], BELL[1], 0.9], [HORSES[0], HORSES[1], 1.7], [POND.x - 1.8, POND.z, 2.3], [POND.x + 1.8, POND.z, 2.3], [POND.x, POND.z, 2.4],
+  [SIGN.at[0], SIGN.at[1], 0.45], [BELL[0], BELL[1], 0.9], [HORSES[0], HORSES[1], 1.7], [POND.x - 1.8, POND.z, 2.3], [POND.x + 1.8, POND.z, 2.3], [POND.x, POND.z, 2.4],
   ...Object.values(PLOTS_AT).slice(0, 6).map(([x, z]): [number, number, number] => [x, z, 0.6]),
 ];
 export const PALMS: [number, number, number, number][] = [

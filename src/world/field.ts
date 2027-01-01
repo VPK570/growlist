@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { SceneParams } from '../engine/params';
+import { wellDug, type SceneParams } from '../engine/params';
 import { kolam as makeKolam, rng, strandSpans } from '../engine/kolam';
 import { Batch, box, cap, cyl, ico, lathe, limb, rbox, rough, sph, torus, type V3 } from './geo';
 import { Grow, Steps } from './grow';
@@ -362,7 +362,7 @@ export class Farm {
     const mended = p.wear > 0.01 ? Math.min(p.mended, p.bunds) : p.bunds; this.bunds.range(0, mended); this.worn.range(mended, p.bunds); this.worn.mesh.scale.y = 1 - p.wear * 0.78; this.bunds.mesh.material = this.earth[p.wear > 0.01 ? 1 : 0];
     this.stones.range(0, p.bunds);
     (this.chWater.material as THREE.ShaderMaterial).uniforms.uFlow.value = Math.min(this.flow, p.bunds * 1.1);
-    this.ring.range(0, p.well); this.bucket.visible = p.well > 0.985; const dug = p.well * Math.min(1, (1 - p.well) * 12); this.heap.visible = dug > 0.01; this.heap.scale.setScalar(Math.max(0.001, Math.cbrt(dug)));
+    this.ring.range(0, p.well); this.bucket.visible = wellDug(p); const dug = p.well * Math.min(1, (1 - p.well) * 12); this.heap.visible = dug > 0.01; this.heap.scale.setScalar(Math.max(0.001, Math.cbrt(dug)));
     this.traps.range(0, p.traps); this.flags.range(0, p.checked); this.birds.count = Math.round(BIRDS * p.birds * (1 - p.cut)); this.birds.visible = this.birds.count > 0; if (this.birds.visible) this.perch(p.planted || 1); const top = p.planted ? p.height * 1.22 : 0; this.flags.mesh.position.y = p.height * 0.55; this.traps.mesh.position.y = p.height * 0.3; this.birds.position.y = top + Math.sin(time * 2.2) * 0.02;
     this.guard.range(0, p.scarecrow); this.scarecrow.rotation.z = Math.sin(time * 1.1) * 0.03;
     const w = this.weedU; w.uWeed.value = p.weeds; w.uWeeded.value = p.weeded; w.uRegrow.value = p.regrow; w.uTall.value = 0.4 + p.height * 0.8; w.uGone.value = p.cut; this.weeds.visible = Math.max(p.weeds * (1 - p.weeded), p.regrow * p.weeded) > 0.01;
