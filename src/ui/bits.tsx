@@ -1,5 +1,6 @@
-import { useEffect, useId, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { kolam, strandSpans } from '../engine/kolam';
+import { fadeDialog, useCount } from './motion';
 
 const I: Record<string, ReactNode> = {
   ear: <><path d="M12 22V9" /><path d="M12 9c0-3 1.4-5 1.4-6.8C10.5 3 10.6 6 12 9ZM12 13c-3.2 0-4.7-1.7-5-4.4 2.9 0 4.6 1.5 5 4.400ZM12 13c3.2 0 4.7-1.7 5-4.4-2.9 0-4.6 1.5-5 4.400ZM12 17.500c-3.2 0-4.7-1.7-5-4.4 2.9 0 4.6 1.5 5 4.400ZM12 17.500c3.2 0 4.7-1.7 5-4.4-2.9 0-4.6 1.5-5 4.400Z" fill="currentColor" stroke="none" /></>,
@@ -33,6 +34,8 @@ export function KolamArt({ seed, progress = 1, size, dots = true, className = ''
 /** `about` is the id of the text that a screen reader reads out along with the title. */
 export function Dialog({ title, onClose, children, className = '', about }: { title: string; onClose: () => void; children: ReactNode; className?: string; about?: string }) {
   const ref = useRef<HTMLDialogElement>(null); const id = useId(); const opener = useRef(document.activeElement);
+  // Only a layout effect is cleaned up while the dialog is still on the page.
+  useLayoutEffect(() => { const d = ref.current!; return () => fadeDialog(d); }, []);
   // React takes the dialog off the page before it can close, so the browser would lose the way back to the button that opened it.
   useEffect(() => {
     const d = ref.current!, usable = (e: Element | null) => e instanceof HTMLElement && e.isConnected && e !== document.body && !d.contains(e) ? e : null;
@@ -57,4 +60,6 @@ export function Pick<T extends string | number>({ label, value, set, options }: 
   const n = useId();
   return <fieldset className="pick"><legend>{label}</legend><div>{options.map(([v, t]) => <label key={v} className={v === value ? 'on' : ''}><input type="radio" name={n} checked={v === value} onChange={() => set(v)} />{t}</label>)}</div></fieldset>;
 }
+/** A number that counts to its new value. What holds it says the real number to screen readers. */
+export const Count = ({ n }: { n: number }) => <span className="count-up">{useCount(n)}</span>;
 export const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;

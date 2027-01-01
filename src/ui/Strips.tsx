@@ -1,9 +1,13 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import * as E from '../engine/engine';
 import type { GameState, Goal } from '../engine/types';
 import { lampsOf, useStore } from '../store';
 import { Icon } from './bits';
+import { useJust, useListMotion } from './motion';
 import type { Hands } from './Planner';
+
+/** A list of strips where new ones slide in and old ones slide out. */
+export function Strips({ children }: { children: ReactNode }) { const ref = useRef<HTMLUListElement>(null); useListMotion(ref); return <ul className="strips" ref={ref}>{children}</ul>; }
 
 /** Asks which goal a task is for. An empty id means it is not for a goal. */
 function GoalChoice({ goals, value, set }: { goals: Goal[]; value: string; set: (id: string) => void }) {
@@ -14,24 +18,24 @@ function GoalChoice({ goals, value, set }: { goals: Goal[]; value: string; set: 
 }
 
 export function Strip({ item, g, hands }: { item: ReturnType<typeof lampsOf>[number]; g: GameState; hands: Hands }) {
-  const s = useStore(); const [edit, setEdit] = useState(false);
+  const s = useStore(); const [edit, setEdit] = useState(false), just = useJust(item.done);
   const t = item.kind === 'task' ? g.tasks.find((x) => x.id === item.id) : undefined, h = item.kind === 'habit' ? g.habits.find((x) => x.id === item.id) : undefined;
   const goal = E.findGoal(g, t?.goalId), run = h ? E.habitRun(h, g.season) : 0;
-  if (edit) return <EditStrip title={item.title} goals={t && !t.stepId ? g.goals : undefined} goalId={t?.goalId} close={() => setEdit(false)} save={(title, goalId) => { if (t) { s.editTask(t.id, title); if (!t.stepId) s.linkTask(t.id, goalId); } else if (h) s.editHabit(h.id, { title }); }} />;
+  if (edit) return <EditStrip id={item.id} title={item.title} goals={t && !t.stepId ? g.goals : undefined} goalId={t?.goalId} close={() => setEdit(false)} save={(title, goalId) => { if (t) { s.editTask(t.id, title); if (!t.stepId) s.linkTask(t.id, goalId); } else if (h) s.editHabit(h.id, { title }); }} />;
   const notes = [h && run > 1 && `${run} days running`, t?.carried && 'From yesterday', t?.extra && 'Extra', goal && `Goal: ${goal.title}`].filter(Boolean);
   return (
-    <li className={`strip ${goal ? 'goal' : ''} ${item.done ? 'done' : ''}`}>
+    <li data-id={item.id} className={`strip ${goal ? 'goal' : ''} ${item.done ? 'done' : ''} ${just ? 'just' : ''}`}>
       <button className="hole" role="checkbox" aria-checked={item.done} aria-label={goal ? `${item.title}, for the goal ${goal.title}` : item.title} onClick={() => hands.toggle(item.kind, item.id)}>{item.done && <Icon n="tick" s={18} />}</button>
-      <button className="title" tabIndex={-1} onClick={() => hands.toggle(item.kind, item.id)}><span>{item.title}</span>{notes.map((x) => <small key={String(x)}>{x}</small>)}</button>
+      <button className="title" tabIndex={-1} onClick={() => hands.toggle(item.kind, item.id)}><span><span className="line">{item.title}</span></span>{notes.map((x) => <small key={String(x)}>{x}</small>)}</button>
       <span className="tools"><button onClick={() => setEdit(true)} aria-label={`Edit ${item.title}`}><Icon n="pen" s={18} /></button>{t && <button onClick={() => s.removeTask(t.id)} aria-label={`Delete ${item.title}`}><Icon n="trash" s={18} /></button>}{!item.done && <button onClick={() => s.set({ dialog: 'focus', focusTask: item.id })} aria-label={`Focus on ${item.title}`}><Icon n="focus" s={18} /></button>}</span>
     </li>
   );
 }
 
-function EditStrip({ title, goals, goalId, save, close }: { title: string; goals?: Goal[]; goalId?: string; save: (title: string, goalId?: string) => void; close: () => void }) {
+function EditStrip({ id, title, goals, goalId, save, close }: { id: string; title: string; goals?: Goal[]; goalId?: string; save: (title: string, goalId?: string) => void; close: () => void }) {
   const [v, setV] = useState(title), [goal, setGoal] = useState(goalId ?? '');
   return (
-    <li className="strip add editing">
+    <li data-id={id} className="strip add editing">
       <form onSubmit={(e) => { e.preventDefault(); save(v, goal || undefined); close(); }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
         <input autoFocus value={v} onChange={(e) => setV(e.target.value)} maxLength={140} aria-label="Edit title" autoComplete="off" enterKeyHint="done" />
         <button className="tag go">Save</button><button type="button" className="tag" onClick={close}>Cancel</button>
@@ -46,7 +50,7 @@ export function AddStrip({ placeholder, onAdd, goals, first, id }: { placeholder
   const [v, setV] = useState(''); const [goal, setGoal] = useState(''); const ref = useRef<HTMLInputElement>(null);
   const add = (e: FormEvent) => { e.preventDefault(); if (!v.trim()) return; onAdd(v, goal || undefined); setV(''); setGoal(''); ref.current?.focus(); };
   return (
-    <li className={`strip add ${first ? 'first' : ''}`} data-tour={id === 'add-task' ? 'add' : undefined}>
+    <li data-id="add" className={`strip add ${first ? 'first' : ''}`} data-tour={id === 'add-task' ? 'add' : undefined}>
       <form onSubmit={add}>
         <span className="hole"><Icon n="plus" s={16} /></span>
         <input ref={ref} id={id} value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} aria-label={placeholder} maxLength={140} autoComplete="off" enterKeyHint="done" />

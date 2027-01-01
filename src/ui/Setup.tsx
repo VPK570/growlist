@@ -5,6 +5,8 @@ import { farmerOf, goalsProgress, RULES } from '../engine/engine';
 import { BEARDS, BOTTOMS, CLOTH, DEFAULT_LOOK, EXTRAS, GENDERS, HAIRS, HAIR_COLOURS, SKINS, TOPS, change, choices, migrateLook, startLook, takeOff, wear, type ExtraSlot } from '../engine/look';
 import { useStore } from '../store';
 import { Icon, plural } from './bits';
+import { useJust } from './motion';
+import { Strips } from './Strips';
 import { blankGoal, GoalsForm, isBlank, readGoals, type Draft } from './Goals';
 export { DEFAULT_LOOK };
 
@@ -60,12 +62,12 @@ const IDEAS = ['Read for 20 minutes', 'Walk or stretch', 'Drink enough water', '
 const DEMO_TASK = 'Drink a glass of water';
 /** The first screen: one sample task that does part of day 1. Nothing here is saved. */
 function Demo({ share, onShare }: { share: number; onShare: (share: number) => void }) {
-  const done = share > 0, pct = Math.round(share * 100);
+  const done = share > 0, pct = Math.round(share * 100), just = useJust(done);
   return (
     <>
       <h1>Try one task</h1>
       <p>Tick this sample task to plough part of the field. Nothing is saved yet.</p>
-      <ul className="strips demo"><li className={`strip ${done ? 'done' : ''}`}><button type="button" className="hole" role="checkbox" aria-checked={done} aria-label={DEMO_TASK} onClick={() => onShare(done ? 0 : DEMO_SHARE)}>{done && <Icon n="tick" s={18} />}</button><button type="button" className="title" tabIndex={-1} onClick={() => onShare(done ? 0 : DEMO_SHARE)}><span>{DEMO_TASK}</span><small>Sample task</small></button></li></ul>
+      <ul className="strips demo"><li className={`strip ${done ? 'done' : ''} ${just ? 'just' : ''}`}><button type="button" className="hole" role="checkbox" aria-checked={done} aria-label={DEMO_TASK} onClick={() => onShare(done ? 0 : DEMO_SHARE)}>{done && <Icon n="tick" s={18} />}</button><button type="button" className="title" tabIndex={-1} onClick={() => onShare(done ? 0 : DEMO_SHARE)}><span><span className="line">{DEMO_TASK}</span></span><small>Sample task</small></button></li></ul>
       <div className="land"><span id="land">Day 1: plough the field</span><div role="progressbar" aria-labelledby="land" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>{[1, 2, 3].map((i) => <i key={i} className={done && i === 1 ? 'on' : ''} />)}</div></div>
       <p aria-live="polite">{done ? 'A third of the land is ploughed. On a day with three tasks, each one does a third of the farm job.' : 'The land is still dry. Every task you finish does part of the day’s farm job.'}</p>
     </>
@@ -91,8 +93,8 @@ export function Setup({ onLook, onPose, onDemo }: { onLook: (on: boolean) => voi
         {step === 1 && <><h1>Meet {name.trim()}</h1><Looks look={look} set={(l) => s.set({ draftLook: l })} /></>}
         {step === 2 && <><h1>What’s your goal this month?</h1><p>One is enough. The harvest pays more for every goal you finish.</p><GoalsForm drafts={goals} set={setGoals} />{!ready && goals.some((d) => !isBlank(d)) && <p className="hint">Each goal needs a name and at least {RULES.minSteps} steps.</p>}</>}
         {step === 3 && <><h1>Enter the habits you want to develop this month</h1><p>These show up on every day’s list. Start with one or two, or leave this empty for now.</p>
-          <ul className="strips">{habits.map((x) => <li className="strip" key={x}><span className="hole" /><span className="title"><span>{x}</span></span><span className="tools"><button type="button" aria-label={`Remove ${x}`} onClick={() => setHabits(habits.filter((y) => y !== x))}><Icon n="x" s={18} /></button></span></li>)}
-            <li className="strip add first"><div className="form"><span className="hole"><Icon n="plus" s={16} /></span><input value={h} onChange={(e) => setH(e.target.value)} placeholder="Type a habit" aria-label="Type a habit" maxLength={100} onKeyDown={(e) => { if (e.key === 'Enter' && h.trim()) { e.preventDefault(); addHabit(h); } }} />{h.trim() && <button type="button" className="tag go" onClick={() => addHabit(h)}>Add</button>}</div></li></ul>
+          <Strips>{habits.map((x) => <li className="strip" key={x} data-id={x}><span className="hole" /><span className="title"><span>{x}</span></span><span className="tools"><button type="button" aria-label={`Remove ${x}`} onClick={() => setHabits(habits.filter((y) => y !== x))}><Icon n="x" s={18} /></button></span></li>)}
+            <li className="strip add first" data-id="add"><div className="form"><span className="hole"><Icon n="plus" s={16} /></span><input value={h} onChange={(e) => setH(e.target.value)} placeholder="Type a habit" aria-label="Type a habit" maxLength={100} onKeyDown={(e) => { if (e.key === 'Enter' && h.trim()) { e.preventDefault(); addHabit(h); } }} />{h.trim() && <button type="button" className="tag go" onClick={() => addHabit(h)}>Add</button>}</div></li></Strips>
           <div className="chips"><div>{IDEAS.filter((x) => !habits.includes(x)).map((x) => <button type="button" key={x} onClick={() => addHabit(x)}>{x}</button>)}</div></div></>}
       </div>
       <footer className="row"><button className={`btn big ${demo && !share ? '' : 'main'}`} disabled={!ok}>{demo ? (share ? 'Set up my farm' : 'Skip the demo') : step === LAST ? 'Finish' : 'Next'}</button>{step >= 0 && <button type="button" className="btn big" onClick={() => setStep(step - 1)}>Back</button>}</footer>

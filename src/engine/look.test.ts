@@ -52,8 +52,9 @@ describe('changing gender', () => {
 });
 
 describe('looks from older saves', () => {
-  it('turns every old look into a valid one', () => {
-    for (let skin = 0; skin < 5; skin++) for (let hair = 0; hair < 6; hair++) for (let outfit = 0; outfit < 4; outfit++) for (let outfitColour = 0; outfitColour < 8; outfitColour++) for (let extra = 0; extra < 5; extra++) {
+  // One test for each skin tone, so that none of them gets near the time limit on a busy computer.
+  it.each([0, 1, 2, 3, 4])('turns every old look with skin %i into a valid one', (skin) => {
+    for (let hair = 0; hair < 6; hair++) for (let outfit = 0; outfit < 4; outfit++) for (let outfitColour = 0; outfitColour < 8; outfitColour++) for (let extra = 0; extra < 5; extra++) {
       const l = migrateLook(old({ skin, hair, hairColour: skin, outfit, outfitColour, extra })); valid(l);
       expect(l.skin).toBe(Object.keys(SKINS)[skin]); expect(l.hairColour).toBe(Object.keys(HAIR_COLOURS)[skin]); expect(l.clothes.bottom.id).toBe(['veshti', 'saree', 'halfSaree', 'lungi'][outfit]);
       if (extra === 1) expect(l.extras).toContain('glasses');

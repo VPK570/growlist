@@ -4,7 +4,7 @@ import { canWear, GENDERS, wornBy } from '../engine/look';
 import { GROUPS, plantsOf, PLOTS, SHOP, shopItem, type ShopGroup, type ShopItem } from '../engine/shop';
 import { fertilizerLine } from '../engine/reminders';
 import type { GameState, PlotId, ShopId } from '../engine/types';
-import { Dialog, Icon } from './bits';
+import { Count, Dialog, Icon } from './bits';
 import type { Hands } from './Planner';
 import { Picture } from './pictures';
 
@@ -79,7 +79,7 @@ export function Shop({ g, hands, close }: { g: GameState; hands: Hands; close: (
   return (
     <Dialog title="Shop" onClose={close} className="large shop">
       <div className="shop-top">
-        <p className="purse"><Icon n="coin" /><b>{points}</b> points to spend</p>
+        <p className="purse"><Icon n="coin" /><b><Count n={points} /></b> points to spend</p>
         <nav aria-label="Shop sections">{GROUPS.map((x) => <button key={x.id} aria-current={x.id === group ? 'true' : undefined} onClick={() => { hands.click(); setGroup(x.id); }}>{x.name}</button>)}</nav>
       </div>
       <section key={group} aria-label={GROUPS.find((x) => x.id === group)!.name}>

@@ -23,6 +23,7 @@ import { FarmWindow } from './ui/FarmWindow';
 import { Shop } from './ui/Shop';
 import { Tour } from './ui/Paatti';
 import { KolamArt } from './ui/bits';
+import { useListMotion } from './ui/motion';
 
 /** The farm behind the title: one evening before harvest. */
 const DEMO: SceneParams = fieldAfter(newSeason(1, '2026-01-01'), 28);
@@ -152,6 +153,7 @@ export function App() {
   useEffect(() => { document.documentElement.dataset.motion = reduce ? 'reduced' : 'full'; }, [reduce]);
 
   const photo = async () => { await document.fonts?.load('700 40px "Baloo 2"').catch(() => {}); const now = useStore.getState().game; const b = await world.current?.capture(now ? (f) => withCaption(f, photoCaption(now), photoPlace(now)) : undefined); if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${(g?.farmerName || 'growlist').replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-day-${g?.season.day ?? 1}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  const saidBox = useRef<HTMLDivElement>(null), toastBox = useRef<HTMLDivElement>(null); useListMotion(saidBox, false); useListMotion(toastBox, false);
   const play = view === 'home' && g;
   return (
     <div className={`app view-${view} ${load === 'none' ? 'flat' : ''}`} style={{ '--ph': 0 } as CSSProperties}>
@@ -175,8 +177,8 @@ export function App() {
 
       {play && s.tour !== null && <Tour g={g} at={s.tour} />}
 
-      <div className="said" aria-live="polite">{s.said && <p>{s.said}</p>}</div>
-      <div className="toasts" role="status">{s.toasts.map((t) => <div key={t.id} className="toast">{t.text}{t.undo && <button onClick={() => { t.undo!(); s.set({ toasts: s.toasts.filter((x) => x.id !== t.id) }); }}>Undo</button>}</div>)}</div>
+      <div className="said" aria-live="polite" ref={saidBox}>{s.said && <p key={s.said} data-id={s.said}>{s.said}</p>}</div>
+      <div className="toasts" role="status" ref={toastBox}>{s.toasts.map((t) => <div key={t.id} data-id={t.id} className="toast">{t.text}{t.undo && <button onClick={() => { t.undo!(); s.set({ toasts: s.toasts.filter((x) => x.id !== t.id) }); }}>Undo</button>}</div>)}</div>
     </div>
   );
 }

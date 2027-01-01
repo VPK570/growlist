@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { longDate, shortDate, today } from '../engine/dates';
 import * as E from '../engine/engine';
 import { jobFor, SEASON_DAYS } from '../engine/plan';
@@ -7,22 +7,23 @@ import { lampsOf, useStore, type Tab } from '../store';
 import { Icon, KolamArt, plural } from './bits';
 import { Goals } from './Goals';
 import { Habits } from './Lamps';
-import { AddStrip, Strip } from './Strips';
+import { AddStrip, Strip, Strips } from './Strips';
+import { useLeaving } from './motion';
 import { BuyButton, Trouble } from './Shop';
 
 export interface Hands { toggle: (kind: 'task' | 'habit', id: string) => void; /** False when it could not be bought. */ buy: (id: ShopId, plot?: PlotId) => boolean; /** Shows something from the shop: on the farmer or on the farm. */ see: (id: ShopId, plot?: PlotId) => void; click: () => void }
 const TABS: [Tab, string][] = [['today', 'Today'], ['habits', 'Habits'], ['goals', 'Goals'], ['kolams', 'Kolams']];
 
 export function Planner({ g, hands }: { g: GameState; hands: Hands }) {
-  const tab = useStore((s) => s.tab), set = useStore((s) => s.set), open = useStore((s) => s.open);
+  const tab = useStore((s) => s.tab), set = useStore((s) => s.set), open = useStore((s) => s.open), shown = useLeaving(open, 200), first = useRef(open), moved = useRef(false); if (first.current !== open) moved.current = true;
   return (
-    <section className={`planner ${open ? '' : 'shut'}`} aria-label="Planner">
+    <section className={`planner ${open ? (moved.current ? 'unfold' : '') : shown ? 'folding' : 'shut'}`} aria-label="Planner">
       <nav className="tabs" aria-label="Planner sections">
         {TABS.map(([id, name]) => <button key={id} data-tour={id} aria-current={tab === id && open ? 'page' : undefined} onClick={() => { hands.click(); set({ tab: id, open: true }); }}>{name}</button>)}
         <button data-tour="farm" aria-haspopup="dialog" onClick={() => { hands.click(); set({ dialog: 'farm' }); }}>Farm</button>
         <button className="fold" aria-expanded={open} aria-label={open ? 'Hide planner' : 'Show planner'} onClick={() => set({ open: !open })}><Icon n={open ? 'down' : 'up'} /></button>
       </nav>
-      {open && (tab === 'today' ? <Today g={g} hands={hands} /> : <div className="page" key={tab}>{tab === 'habits' ? <Habits g={g} hands={hands} /> : tab === 'goals' ? <Goals g={g} /> : <Kolams g={g} />}</div>)}
+      {shown && <div className="leaf" inert={!open} key={tab}>{tab === 'today' ? <Today g={g} hands={hands} /> : <div className="page">{tab === 'habits' ? <Habits g={g} hands={hands} /> : tab === 'goals' ? <Goals g={g} /> : <Kolams g={g} />}</div>}</div>}
     </section>
   );
 }
@@ -61,15 +62,15 @@ function Today({ g, hands }: { g: GameState; hands: Hands }) {
       <div className="page">
         <div className="bar" role="progressbar" aria-label="Today" aria-valuemin={0} aria-valuemax={total || 1} aria-valuenow={done}><i style={{ width: `${frac * 100}%` }} /><span>{total ? `${done} of ${total} done` : 'Nothing planned yet'}</span></div>
         <section className="list" aria-labelledby="tasks-h"><h2 id="tasks-h">Tasks</h2>
-          <ul className="strips">
+          <Strips>
             {tasks.map((t) => <Strip key={t.id} item={t} g={g} hands={hands} />)}
             <AddStrip placeholder={tasks.length ? 'Add a task' : 'What needs doing today?'} onAdd={(title, goalId) => s.addTask(title, { goalId })} goals={g.goals} first={!tasks.length} id="add-task" />
-          </ul>
+          </Strips>
         </section>
         <Leftover g={g} buy={hands.buy} />
         <Trouble g={g} buy={hands.buy} />
         {job.type === 'fertilizer' && se.day <= SEASON_DAYS && g.bags === 0 && <div className="need"><p>The crop needs fertilizer today. With no bag, pests get into a few patches.</p><BuyButton g={g} id="fertilizer" buy={hands.buy} label="Buy a bag" /></div>}
-        {habits.length > 0 && <section className="list" aria-labelledby="habits-h"><h2 id="habits-h">Habits</h2><ul className="strips">{habits.map((t) => <Strip key={t.id} item={t} g={g} hands={hands} />)}</ul></section>}
+        {habits.length > 0 && <section className="list" aria-labelledby="habits-h"><h2 id="habits-h">Habits</h2><Strips>{habits.map((t) => <Strip key={t.id} item={t} g={g} hands={hands} />)}</Strips></section>}
         {[1, 8, 15, 22].includes(se.day) && !week && <button className="week" onClick={() => s.set({ dialog: 'checkin' })}><span className="hole" /><span><small>Paatti asks</small>What should be done this week?</span></button>}
         {week && <button className={`week ${week.done ? 'done' : ''}`} onClick={() => s.toggleWeekGoal(week.week)} aria-pressed={week.done}><span className="hole">{week.done && <Icon n="tick" s={16} />}</span><span><small>This week</small>{week.title}</span></button>}
         {g.farmerName === undefined && <AskName />}

@@ -43,8 +43,8 @@ export function Tour({ g, at }: { g: GameState; at: number }) {
       const to = placePanel(t, { w: p.offsetWidth, h: p.offsetHeight }, { w: innerWidth, h: innerHeight }, find(stop.at[0] ?? '')?.closest('.planner') ? boxOf(planner) : null); if (to.max) p.style.maxHeight = `${to.max}px`;
       setSpot(t); setPos(to);
     };
-    measure(); const f = requestAnimationFrame(measure); addEventListener('resize', measure); void document.fonts?.ready.then(measure);
-    return () => { cancelAnimationFrame(f); removeEventListener('resize', measure); };
+    measure(); const f = requestAnimationFrame(measure); addEventListener('resize', measure); addEventListener('animationend', measure); void document.fonts?.ready.then(measure);
+    return () => { cancelAnimationFrame(f); removeEventListener('resize', measure); removeEventListener('animationend', measure); };
   }, [n, stop.title, stop.text]);
   const leave = (field: boolean) => { box.current?.close(); endTour(); setTimeout(() => { if (field) { const e = document.getElementById('add-task'); e?.scrollIntoView({ block: 'nearest' }); e?.focus(); } else document.querySelector<HTMLElement>('[data-tour="today"]')?.focus(); }, 0); };
   return (

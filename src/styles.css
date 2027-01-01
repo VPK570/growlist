@@ -173,8 +173,8 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 600
 @media (max-width: 899px) { .farm-cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 599px) {   .bought { bottom: -20px; margin: 0 -18px -20px; padding: 10px 18px; } .shop nav button { padding: 6px 11px; } .large header { top: -16px; margin: -16px -18px 0; padding: 14px 18px 10px; } .large .plan { columns: 1; } .large .stats { grid-template-columns: 1fr 1fr; } .dialog.large { width: calc(100vw - 16px); height: calc(100dvh - 16px); max-height: none; } }
 /* The second rule is for the Motion setting in the app. */
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
-:root[data-motion='reduced'] *, :root[data-motion='reduced'] *::before, :root[data-motion='reduced'] *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after, *::backdrop { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+:root[data-motion='reduced'] *, :root[data-motion='reduced'] *::before, :root[data-motion='reduced'] *::after, :root[data-motion='reduced'] *::backdrop { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 
 /* ==== First visit, goals, Today and habit lamps (#24, #25, #28, #29) ==== */
 /* A goal task is this one colour all over. The two have to keep a contrast of 4.5:1 or more in every theme. */
@@ -235,3 +235,23 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 600
 .tour-panel .row { grid-column: 1 / -1; flex-wrap: nowrap; } .tour-panel .row i { flex: 1; } .tour-panel .btn.quiet { padding-inline: 8px; }
 @media (max-width: 420px) { .says { gap: 12px; } .says .paatti-face { width: 48px; height: 48px; } }
 @media (max-height: 500px) { .tour-panel { width: min(640px, calc(100vw - 20px)); grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 8px 14px; font-size: 16px; line-height: 1.35; } .tour-panel .paatti-face { display: none; } .tour-text h2 { display: inline; } .tour-text .count { float: right; } .tour-panel .row { grid-column: auto; align-self: center; } .tour-panel .btn { padding-inline: 12px; } }
+
+/* ===== Motion (#59) ===== */
+/* `translate` is its own property, so it adds to the transforms that place things. The planner's pages only fade: the tour measures where things are. */
+@keyframes appear { from { opacity: 0; } } @keyframes lift { from { opacity: 0; translate: 0 12px; } }
+.dialog[open] { animation: lift .2s cubic-bezier(.2, .8, .3, 1); } .dialog[open]::backdrop { animation: appear .2s; } .tour[open] { animation: appear .2s; }
+.ghost-copy { pointer-events: none; } dialog.ghost-copy[open] { position: fixed; inset: 0; margin: auto; z-index: 21; animation: none; } .ghost-shade { position: fixed; inset: 0; z-index: 20; background: var(--shade); pointer-events: none; }
+.leaf { flex: 1; min-height: 0; display: flex; flex-direction: column; animation: appear .18s; }
+.shop section { animation: appear .18s; } .sheet { animation: from-side .3s cubic-bezier(.2, .8, .3, 1); } @keyframes from-side { from { opacity: 0; translate: -20px 0; } } .sheet-body { animation: appear .2s; }
+.stats-bar, .rail, .season { animation: appear .3s; } .dock, .focus-hud, .place-dock, .photo-caption { animation: lift .3s cubic-bezier(.2, .8, .3, 1); } .hover { animation: appear .12s; }
+.planner.unfold { animation: unfold .24s cubic-bezier(.2, .8, .3, 1); } .planner.folding { animation: unfold .2s cubic-bezier(.4, 0, .8, .4) reverse forwards; }
+@keyframes unfold { from { clip-path: inset(0 0 calc(100% - 58px) 0 round 18px); } to { clip-path: inset(0 round 18px); } }
+@media (max-width: 759px) { .planner.unfold, .planner.folding { animation-name: raise; } .sheet { animation-name: lift; } } @keyframes raise { from { translate: 0 calc(100% - 58px); } }
+
+/* Ticking: the hole fills, the tick is drawn and a line runs through the title, over as many lines as it has. */
+.title .line { display: inline; background: linear-gradient(currentColor, currentColor) 0 56% / 0 1.5px no-repeat; } .done .title .line { background-size: 100% 1.5px; } .done .title > span:has(.line) { text-decoration: none; }
+.just .title .line { animation: cross .32s .06s cubic-bezier(.4, 0, .2, 1) backwards; } @keyframes cross { from { background-size: 0 1.5px; } }
+.strip.just .hole::before { animation: fill-hole .28s cubic-bezier(.2, .8, .3, 1.4); } @keyframes fill-hole { from { scale: .3; opacity: 0; } }
+.strip.just .hole .icon path { stroke-dasharray: 22; animation: draw-tick .26s .08s ease-out backwards; } @keyframes draw-tick { from { stroke-dashoffset: 22; } }
+@media (forced-colors: active) { .done .title > span:has(.line) { text-decoration: line-through; } .title .line { background: none; } }
+.count-up { font-variant-numeric: tabular-nums; }

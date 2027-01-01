@@ -15,6 +15,7 @@ import { Signboard } from './sign';
 import { BANYAN, BELL, FIELD, FLOOR, HORSES, HOUSE, KOLAM, KOLAM_R, LAND, NURSERY, PLOTS_AT, POND, RX, RZ, SHED, SIGN, TULASI, WELL, groundY, inField, walkable } from './map';
 import { Post, type Quality } from './post';
 import { DEFAULT_LOOK, Human, PAATTI, animCattle, animDog, animHen, makeCattle, makeDog, makeHen, makePeacock, makePlough, villager, type Beast, type Pose, type Tool } from './rigs';
+import { steer, toward, type Walker } from './walk';
 import { KEYS, Sky, SkyState, skyAt, type KeyName } from './sky';
 
 export type { PlaceId } from './places';
@@ -35,8 +36,15 @@ const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const KEYNUMS = Object.keys(EMPTY) as (keyof SceneParams)[];
 /** Where the farmer stands for photos, with the field and the house behind them. */
 const PHOTO = { x: -1.5, z: 7.3, az: 0.3 };
+/** Where the bullocks stand in the shed. */
+const STALL: Walker = { x: SHED[0], z: SHED[1] + 0.7, heading: 0.12 };
 const HOME: Shot = { t: [0.6, 1.6, 0], az: 0.3, el: 0.31, dist: 42, fov: 38 };
 
+/** What the farmer is busy with after a tick. It starts once they have walked there. */
+type Errand = { kind: 'job'; job: CropDay } | { kind: 'kolam'; all: boolean };
+type Working = Errand & { left: number; puff: number; there: boolean; /** Seconds since the farmer got there. */ spent: number };
+/** Metres walked for a whole field job: five lanes. */
+const JOB_WALK = 72;
 interface Actor { h: Human; path: THREE.Vector3[]; then?: () => void; speed: number }
 
 export class World {
@@ -44,9 +52,9 @@ export class World {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(36, 1, 0.3, 900);
   private post: Post; private sky: Sky; private farm: Farm; private kolam = new Kolam3D(); private lamps = new Lamps(); private burst = new Bursts(); private air = new Air(); private sign = new Signboard();
-  private cur: SceneParams = { ...EMPTY }; private goal: SceneParams = { ...EMPTY }; private hold = new Set<keyof SceneParams>(); private shown: SceneParams | null = null; private working: { job: CropDay; left: number; puff: number } | null = null; private rate = 2.4;
+  private cur: SceneParams = { ...EMPTY }; private goal: SceneParams = { ...EMPTY }; private hold = new Set<keyof SceneParams>(); private shown: SceneParams | null = null; private working: Working | null = null; private nextErrand: Errand | null = null; private rate = 2.4;
   private st!: WorldState; mode: Mode = 'intro'; private time = 0; private last = 0;
-  me: Actor; private paatti: Human; private team = new THREE.Group(); private bulls: Beast[] = []; private teamWalk = 0; private hens: { b: Beast; to: THREE.Vector3; wait: number }[] = []; private dog: Beast; private peacock: ReturnType<typeof makePeacock>; private cow: Beast; private calf: Beast; private crowd: Actor[] = [];
+  me: Actor; private paatti: Human; private team = new THREE.Group(); private bulls: Beast[] = []; private teamWalk = 0; private teamTo: Walker | null = null; private hens: { b: Beast; to: THREE.Vector3; wait: number }[] = []; private dog: Beast; private peacock: ReturnType<typeof makePeacock>; private cow: Beast; private calf: Beast; private crowd: Actor[] = [];
   private planted = new THREE.Group(); private replant: (s: WorldState) => void = () => {};
   private fanAmt = 0; private bell = new THREE.Group(); private bellV = 0; private bellA = 0;
   private owned: Record<string, THREE.Object3D> = {}; private flowers: ReturnType<typeof buildFlowers>; private swing = new THREE.Group(); private bloomNow = 0; private landRise = 0;
@@ -191,11 +199,17 @@ export class World {
     if (from === 'focus') { h.pose = 'idle'; const p = this.freeNear(h.pos.x, h.pos.z); h.pos.set(p.x, by(p.x, p.z), p.z); this.focusRain = this.focusNight = false; }
     if (m === 'home') { this.setWant(HOME); this.aiWait = 1.5; }
     if (m === 'map') this.setWant(this.mapShot());
-    if (m === 'photo') { h.pos.set(PHOTO.x, by(PHOTO.x, PHOTO.z), PHOTO.z); h.heading = PHOTO.az; h.root.rotation.y = PHOTO.az; this.setWant({ t: [PHOTO.x, h.pos.y + 1.25, PHOTO.z], az: PHOTO.az, el: 0.15, dist: 7.5, fov: 38, blur: 0.25 }); }
+    if (m === 'photo') { this.stand({ x: PHOTO.x, z: PHOTO.z, heading: PHOTO.az }, false); this.setWant({ t: [PHOTO.x, by(PHOTO.x, PHOTO.z) + 1.25, PHOTO.z], az: PHOTO.az, el: 0.15, dist: 7.5, fov: 38, blur: 0.25 }); }
     if (m === 'intro') { this.setWant({ t: [2, 1.4, 0], az: 0.62, el: 0.17, dist: 40, fov: 38 }); this.orbit = 0.028; }
-    if (m === 'look') { h.pos.set(KOLAM[0] + 0.2, 0.05, KOLAM[1] + 4.3); h.heading = 0.35; h.pose = 'idle'; this.me.path = []; this.setWant({ t: [KOLAM[0] + 0.2, 1.35, KOLAM[1] + 4.3], az: 0.4, el: 0.1, dist: 6.4, fov: 32, blur: 0.8 }); this.camLag = 3.4; }
+    if (m === 'look') { this.stand({ x: KOLAM[0] + 0.2, z: KOLAM[1] + 4.3, heading: 0.35 }, from === 'intro'); this.setWant({ t: [KOLAM[0] + 0.2, 1.35, KOLAM[1] + 4.3], az: 0.4, el: 0.1, dist: 6.4, fov: 32, blur: 0.8 }); this.camLag = 3.4; }
     if (m === 'focus' && place) { this.place = placeOf(place); this.goSit(this.place, there); }
     this.canvas.style.cursor = 'grab';
+  }
+  /** The farmer runs into the picture. `now` is for when the camera was somewhere else before. */
+  private stand(to: Walker, now: boolean) {
+    const a = this.me, h = a.h, start = this.freeNear(h.pos.x, h.pos.z), path = now || this.st?.reduce ? [] : this.route(start.x, start.z, to.x, to.z), end = () => { h.heading = to.heading; h.pose = 'idle'; h.speed = 0; };
+    if (!path.length) { h.pos.set(to.x, by(to.x, to.z), to.z); h.root.rotation.y = to.heading; a.path = []; end(); return; }
+    let long = 0, from = h.pos; for (const q of path) { long += Math.hypot(q.x - from.x, q.z - from.z); from = q; } a.path = path; a.speed = clamp(long / 1.8, 4, 9); a.then = end;
   }
   private setWant(s: Shot) { const t = Array.isArray(s.t) ? new THREE.Vector3(...s.t) : s.t; Object.assign(this.want, { az: s.az, el: s.el, dist: s.dist, fov: s.fov ?? 36, blur: s.blur ?? 0 }); this.want.t.copy(t); while (this.now.az - this.want.az > Math.PI) this.now.az -= Math.PI * 2; while (this.now.az - this.want.az < -Math.PI) this.now.az += Math.PI * 2; }
   zoom(d: number) { this.zoomK = clamp(this.zoomK * (d > 0 ? 0.82 : 1 / 0.82), 0.34, this.maxZoom); }
@@ -218,11 +232,18 @@ export class World {
     while (this.crowd.length < n) { const i = this.crowd.length; const h = new Human(villager(i, R())); h.root.visible = false; this.scene.add(h.root); this.crowd.push({ h, path: [], speed: 3 }); }
     return this.crowd.slice(0, n);
   }
-  private parkTeam() { this.team.position.set(SHED[0], 0, SHED[1] + 0.7); this.team.rotation.y = 0.12; this.owned.plough && (this.owned.plough.visible = false); this.teamWalk = 0; }
+  /** Puts the bullocks in the shed at once. Only for when nobody sees it: at the start, and under the night sky. */
+  private parkTeam() { this.team.position.set(STALL.x, 0, STALL.z); this.team.rotation.y = STALL.heading; this.owned.plough && (this.owned.plough.visible = false); this.teamWalk = 0; this.teamTo = null; }
+  /** One frame of the bullocks on their way to the field or back home. */
+  private teamStep(dt: number) {
+    const to = this.teamTo; if (!to || this.mode === 'scene') return; const p = this.team.position, w = { x: p.x, z: p.z, heading: this.team.rotation.y }, home = to === STALL;
+    const left = steer(w, to, dt, home ? 3 : 6, 2.6, true), turned = Math.abs(w.heading - this.team.rotation.y) > 0.0001; p.set(w.x, inField(w.x, w.z) ? 0.05 : 0, w.z); this.team.rotation.y = w.heading; this.teamWalk = left > 0 || turned ? 1 : 0;
+    if (home && !left && !turned) this.parkTeam();
+  }
 
   /** Runs the night's work: every job that was done, then whatever went wrong, then the harvest. */
   async playClose(rep: CloseReport, after: SceneParams) {
-    this.mode = 'scene'; this.fast = false; const h = this.me.h; h.look = null; this.setInset(0, 0, 0, 0); this.zoomK = 1; this.orbit = 0; this.me.path = []; this.working = null; this.shown = null; this.goal = this.st.params; this.parkTeam();
+    this.mode = 'scene'; this.fast = false; const h = this.me.h; h.look = null; this.setInset(0, 0, 0, 0); this.zoomK = 1; this.orbit = 0; this.me.path = []; this.working = this.nextErrand = null; this.shown = null; this.goal = this.st.params; this.parkTeam();
     this.skyOver = { key: 'dusk', k: 0 }; void this.tween(1.6, (k) => { if (this.skyOver) this.skyOver.k = k * 0.8; });
     const days = [...(rep.finished ? [{ day: rep.finished, credit: 1 }] : []), ...rep.jobsDone].slice(-3);
     if (rep.result.outcome === 'full') { await this.shot({ t: [KOLAM[0] + 0.3, 0.5, KOLAM[1]], az: 0.52, el: 0.7, dist: 12, fov: 34, blur: 0.25 }, 1.3); this.kolamDone(); await this.wait(1.0); }
@@ -266,12 +287,35 @@ export class World {
       case 'sweep': { const t = k * Math.PI * 2; return { x: FLOOR[0] + Math.cos(t) * 1.8, y: 0.05, z: FLOOR[1] + Math.sin(t) * 1.8, face: -t, pose: 'sweep', tool: 'broom' }; }
     }
   }
-  /** One frame of the farmer working behind the edge of today's job, for a short while after a tick. */
+  /** Sends the farmer off to do something. The same thing again only takes longer, and another thing waits its turn. */
+  private send(e: Errand) {
+    const w = this.working; if (w && w.kind === e.kind && (e.kind !== 'job' || (w as { job: CropDay }).job.day === e.job.day)) { w.left = Math.max(w.left, 2); if (e.kind === 'kolam' && e.all) (w as { all: boolean }).all = true; return; }
+    if (w) { this.nextErrand = e; return; }
+    const h = this.me.h; h.tool = 'none'; this.me.then = undefined; this.working = { ...e, left: e.kind === 'job' ? 2 : 2.4, puff: 0, there: false, spent: 0 };
+    const to = this.errandSpot(this.working), start = this.freeNear(h.pos.x, h.pos.z), path = Math.hypot(to.x - h.pos.x, to.z - h.pos.z) < 2 ? [] : this.route(start.x, start.z, to.x, to.z); let long = 0, from = h.pos; for (const q of path) { long += Math.hypot(q.x - from.x, q.z - from.z); from = q; }
+    this.me.path = path; this.me.speed = clamp(long / 2.6, 4.5, 8.5);
+  }
+  private errandSpot(e: Errand): ReturnType<World['workSpot']> {
+    if (e.kind === 'job') return this.workSpot(e.job);
+    const t = this.kolam.tipAt(this.kolamTo); return { x: t.x + 0.9, y: 0.04, z: t.z + 0.5, face: Math.atan2(-0.9, -0.5), pose: e.all ? 'cheer' : 'draw', tool: 'none' };
+  }
+  /** The number of today's job while the farmer does it. It waits until they are there and keeps to their pace. */
+  private pace(dt: number): keyof SceneParams | null {
+    const w = this.working; if (w?.kind !== 'job' || this.shown || this.mode !== 'home') return null; const k = jobParam(w.job), left = Math.abs(this.goal[k] - this.cur[k]);
+    const far = w.job.action === 'plough' ? Math.hypot((this.teamTo?.x ?? 0) - this.team.position.x, (this.teamTo?.z ?? 0) - this.team.position.z) > 0.6 : false;
+    if (w.there && !far) this.cur[k] = toward(this.cur[k], this.goal[k], (dt * clamp((left * JOB_WALK) / 4, 2.5, 5)) / JOB_WALK); return k;
+  }
+  /** One frame of the farmer going to an errand and then doing it. */
   private work(dt: number) {
-    const w = this.working; if (!w) return false; w.left -= dt; w.puff -= dt; const h = this.me.h, a = w.job.action, s = this.workSpot(w.job);
-    if (w.left <= 0) { this.stopWork(); this.aiWait = 1.2; return true; }
-    if (a === 'plough') { const T = this.team, dir = Math.sign(Math.sin(s.face)) || 1; T.position.set(s.x + dir * 1.7, 0.05, s.z); T.rotation.y = s.face; this.owned.plough.visible = true; this.teamWalk = 1; h.pos.set(clamp(s.x - dir * 1.8, FIELD.x - FIELD.w / 2, FIELD.x + FIELD.w / 2), s.y, s.z); } else h.pos.set(s.x, s.y, s.z);
-    h.heading = s.face; h.pose = s.pose; h.tool = s.tool;
+    const w = this.working; if (!w) return false; const h = this.me.h, s = this.errandSpot(w), a = w.kind === 'job' ? w.job.action : null;
+    if (a === 'plough') { const dir = Math.sign(Math.sin(s.face)) || 1; this.teamTo = { x: s.x + dir * 1.7, z: s.z, heading: s.face }; this.owned.plough.visible = true; }
+    if (!w.there) { if (this.move(this.me, dt)) return true; w.there = true; }
+    w.spent += dt; w.puff -= dt; const busy = w.kind === 'job' && !this.shown && Math.abs(this.goal[jobParam(w.job)] - this.cur[jobParam(w.job)]) > 0.001 && w.spent < 30; if (!busy) w.left -= dt;
+    if (w.left <= 0) { const next = this.nextErrand; this.stopWork(); this.aiWait = 1.2; if (next) this.send(next); return true; }
+    // Behind the plough, or at the spot itself
+    const T = this.team, r = T.rotation.y, to = a === 'plough' ? { x: clamp(T.position.x - Math.sin(r) * 3.5, FIELD.x - FIELD.w / 2, FIELD.x + FIELD.w / 2), z: T.position.z - Math.cos(r) * 3.5, heading: r } : { x: s.x, z: s.z, heading: s.face };
+    const me = { x: h.pos.x, z: h.pos.z, heading: h.heading }, left = steer(me, to, dt, 6, 9), behind = left > 0.7; h.pos.set(me.x, lerp(h.pos.y, left > 0.7 ? by(me.x, me.z) : s.y, Math.min(1, dt * 14)), me.z); h.heading = behind ? me.heading : to.heading;
+    h.pose = behind ? 'walk' : s.pose; h.speed = behind ? 1.6 : 0; h.tool = s.tool; if (behind || !a) return true;
     if (w.puff <= 0) {
       w.puff = this.st.quality === 'light' ? 0.24 : 0.14; const at: [number, number, number] = [s.x + Math.sin(s.face) * 0.6, s.y + 0.35, s.z + Math.cos(s.face) * 0.6];
       if (a === 'water' || a === 'drain') this.burst.emit(3, at, 5, { spread: 0.3, speed: 1, up: 1.8, life: 0.8, size: 0.12, cols: ['#c8f0f4', '#7cc9d6'], g: 7 });
@@ -281,7 +325,8 @@ export class World {
     }
     return true;
   }
-  private stopWork() { if (!this.working) return; this.working = null; this.parkTeam(); const h = this.me.h; h.tool = 'none'; h.pose = 'idle'; }
+  /** The farmer stops where they are, and the bullocks walk home. */
+  private stopWork() { this.nextErrand = null; if (!this.working) return; this.working = null; if (this.teamTo) this.teamTo = STALL; const h = this.me.h; this.me.path = []; h.tool = 'none'; h.pose = 'idle'; h.speed = 0; }
   /** A look at work that is already finished. */
   private async admire(job: CropDay) {
     const h = this.me.h, s = this.workSpot(job); h.pos.set(s.x, s.y, s.z); h.heading = 0.4; h.tool = 'none'; h.pose = 'cheer'; if (job.action === 'scare') this.air.scare(1);
@@ -383,8 +428,10 @@ export class World {
 
   /** Something was ticked and its lamp catches. After a task the farmer does the next share of today's job, after a habit the next stretch of kolam. */
   taskDone(index: number, on: boolean, all: boolean, kind: 'task' | 'habit' = 'habit') {
-    if (!on) { this.stopWork(); return; } const p = this.lamps.pos[index]; if (p) this.burst.emit(1, [p.x, 0.45, p.z], 16, { spread: 0.1, speed: 0.9, up: 1.8, life: 1.1, size: 0.12, cols: ['#ffd27a', '#ff9a3c'] });
-    this.sparkle = 1.4; if (this.mode === 'home') { const h = this.me.h; if (this.st.reduce) return; this.me.path = []; if (kind === 'task' && this.st.job) { if (this.working?.job.day !== this.st.job.day) this.stopWork(); this.working = { job: this.st.job, left: 3, puff: 0 }; this.rate = 1.7; if (this.st.job.action === 'scare') void this.tween(2.6, (k) => this.air.scare(k)); if (all) setTimeout(() => !this.dead && this.mode !== 'scene' && this.kolamDone(), 650); return; } this.stopWork(); const t = this.kolam.tipAt(this.kolamTo); h.pos.set(t.x + 0.9, 0.04, t.z + 0.5); h.heading = Math.atan2(t.x - h.pos.x, t.z - h.pos.z); h.pose = all ? 'cheer' : 'draw'; this.aiWait = all ? 4 : 2.4; }
+    const errand: Errand = kind === 'task' && this.st.job ? { kind: 'job', job: this.st.job } : { kind: 'kolam', all };
+    if (!on) { if (this.nextErrand?.kind === errand.kind) this.nextErrand = null; if (this.working?.kind === errand.kind) { const next = this.nextErrand; this.stopWork(); this.aiWait = 1.2; if (next) this.send(next); } return; }
+    const p = this.lamps.pos[index]; if (p) this.burst.emit(1, [p.x, 0.45, p.z], 16, { spread: 0.1, speed: 0.9, up: 1.8, life: 1.1, size: 0.12, cols: ['#ffd27a', '#ff9a3c'] }); this.sparkle = 1.4;
+    if (this.mode === 'home' && !this.st.reduce) { this.send(errand); this.rate = 1.7; if (errand.kind === 'job' && errand.job.action === 'scare') void this.tween(2.6, (k) => this.air.scare(k)); }
     if (all) setTimeout(() => !this.dead && this.mode !== 'scene' && this.kolamDone(), 650);
   }
   fixed() { this.on.sfx?.('leaves'); for (let i = 0; i < 24; i++) this.burst.emit(0, [FIELD.x + (Math.random() - 0.5) * 13, 1.6, (Math.random() - 0.5) * 8], 6, { spread: 1, speed: 0.8, up: 0.4, life: 1.6, size: 1.2, cols: ['#e8f6d8', '#fff'], g: 0.2 }); }
@@ -457,12 +504,12 @@ export class World {
   private tick(ms: number) {
     const raw = Math.max(0, (ms - this.last) / 1000); this.last = ms; const dt = Math.min(0.05, raw); if (!this.st) return; this.on.frame?.(raw * 1000); this.time += dt; G.uTime.value = this.time; G.uWind.value = this.st.reduce ? 0 : lerp(G.uWind.value, 1 + this.air.rainAmt.value * 1.3, dt);
     const run = Math.min(0.1, raw); for (const t of [...this.tweens]) { t.t += run; const k = Math.min(1, t.t / t.d); t.f(k); if (k >= 1) { const i = this.tweens.indexOf(t); if (i >= 0) { this.tweens.splice(i, 1); t.r(); } } }
-    const k = this.st.reduce ? 1 : 1 - Math.exp(-dt * this.rate); for (const n of KEYNUMS) if (!this.hold.has(n)) { this.cur[n] += (this.goal[n] - this.cur[n]) * k; if (Math.abs(this.goal[n] - this.cur[n]) < 0.0005) this.cur[n] = this.goal[n]; }
+    const k = this.st.reduce ? 1 : 1 - Math.exp(-dt * this.rate); const paced = this.pace(dt); for (const n of KEYNUMS) if (n !== paced && !this.hold.has(n)) { this.cur[n] += (this.goal[n] - this.cur[n]) * k; if (Math.abs(this.goal[n] - this.cur[n]) < 0.0005) this.cur[n] = this.goal[n]; }
     this.farm.flow = lerp(this.farm.flow, this.cur.water > 0.12 ? 1.1 : 0, dt * 0.7); this.festival = lerp(this.festival, this.festivalTo, 1 - Math.exp(-dt * 3)); this.farm.apply(this.cur, this.time, this.festival);
-    const kp = this.kolam.progress; kp.value = this.st.reduce ? this.kolamTo : kp.value + clamp(this.kolamTo - kp.value, -dt * 1.4, dt * 0.24); if (this.sparkle > 0 && kp.value < this.kolamTo - 0.004) { const p = this.kolam.tipAt(kp.value); this.burst.emit(1, [p.x, 0.12, p.z], 1, { spread: 0.05, speed: 0.4, up: 0.9, life: 0.7, size: 0.1, cols: ['#fff2c8', '#ffd27a'] }); } this.sparkle -= dt; if (this.st.frac >= 1 && this.st.coloured && this.mode !== 'scene') this.kolam.colour.value = lerp(this.kolam.colour.value, 1, dt * 1.5); else if (this.st.frac < 1 && this.mode !== 'scene') this.kolam.colour.value = 0;
+    const kp = this.kolam.progress; kp.value = this.st.reduce ? this.kolamTo : this.working?.kind === 'kolam' && !this.working.there && !this.working.all ? kp.value : kp.value + clamp(this.kolamTo - kp.value, -dt * 1.4, dt * 0.24); if (this.sparkle > 0 && kp.value < this.kolamTo - 0.004) { const p = this.kolam.tipAt(kp.value); this.burst.emit(1, [p.x, 0.12, p.z], 1, { spread: 0.05, speed: 0.4, up: 0.9, life: 0.7, size: 0.1, cols: ['#fff2c8', '#ffd27a'] }); } this.sparkle -= dt; if (this.st.frac >= 1 && this.st.coloured && this.mode !== 'scene') this.kolam.colour.value = lerp(this.kolam.colour.value, 1, dt * 1.5); else if (this.st.frac < 1 && this.mode !== 'scene') this.kolam.colour.value = 0;
     this.lamps.update(dt, this.time); if (this.owned.land.visible) this.owned.land.position.y = -26 * Math.pow(1 - this.landRise, 2.2); this.bloomNow = lerp(this.bloomNow, this.bloomTarget(), Math.min(1, dt * 1.2)); this.flowers.mesh.count = Math.round(this.bloomNow);
     // people
-    const h = this.me.h; if (this.mode === 'home' && !this.st.reduce) this.idleLife(dt); else if (this.mode === 'scene' || this.mode === 'focus') this.move(this.me, dt); uFoot.value.copy(h.pos); if (this.mode === 'focus') this.settleSeat(); h.look = this.mode === 'photo' ? this.camera.position : null;
+    const h = this.me.h; if (this.mode === 'home' && !this.st.reduce) this.idleLife(dt); else if (this.mode !== 'home' && this.mode !== 'map') this.move(this.me, dt); this.teamStep(dt); uFoot.value.copy(h.pos); if (this.mode === 'focus') this.settleSeat(); h.look = this.mode === 'photo' ? this.camera.position : null;
     const sw = Math.sin(this.time * 1.5) * (this.place?.id === 'swing' && this.seated ? (this.st.reduce ? 0 : 0.2) : 0.05); this.swing.rotation.x = sw; if (this.place?.id === 'swing' && this.seated) { const L = 4.32, y = 5.55 - Math.cos(sw) * L, d = -Math.sin(sw) * L; h.pos.set(BANYAN[0] + 3.3 + Math.sin(0.9) * d, y - 0.62, BANYAN[1] + 1.2 + Math.cos(0.9) * d); h.root.rotation.x = 0; this.lap.position.copy(h.pos); this.lap.position.y += 0.62; }
     this.lantern.position.set(h.pos.x + Math.sin(h.heading + 0.5) * 1.1, h.pos.y + 1.7, h.pos.z + Math.cos(h.heading + 0.5) * 1.1); this.lantern.intensity = G.uNight.value * 7; h.update(dt); this.paatti.look = this.mode === 'focus' && h.pos.distanceTo(this.paatti.pos) < 9 ? h.pos.clone().setY(h.pos.y + 1.6) : null; this.paatti.update(dt); for (const c of this.crowd) if (c.h.root.visible) c.h.update(dt); this.animals(dt);
     const acc = -Math.sin(this.bellA) * 26 - this.bellV * 0.9; this.bellV += acc * dt; this.bellA += this.bellV * dt; this.bell.rotation.x = this.bellA;

@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
 import * as E from '../engine/engine';
-import type { GameState, Goal, GoalDraft } from '../engine/types';
+import type { GameState, Goal, GoalDraft, GoalStep } from '../engine/types';
 import { useStore } from '../store';
 import { Icon, plural } from './bits';
-import { AddStrip } from './Strips';
+import { useJust } from './motion';
+import { AddStrip, Strips } from './Strips';
 
 const { minSteps, maxSteps, maxGoals } = E.RULES;
 
@@ -47,6 +48,16 @@ export function GoalsForm({ drafts, set }: { drafts: Draft[]; set: (d: Draft[]) 
   );
 }
 
+function Step({ g, x }: { g: GameState; x: GoalStep }) {
+  const s = useStore(), just = useJust(x.done), today = g.tasks.some((t) => t.stepId === x.id && t.day === E.listDay(g.season));
+  return (
+    <li data-id={x.id} className={`strip ${x.done ? 'done' : ''} ${just ? 'just' : ''}`}>
+      <button className="hole" role="checkbox" aria-checked={x.done} aria-label={x.title} onClick={() => s.toggleStep(x.id)}>{x.done && <Icon n="tick" s={18} />}</button>
+      <button className="title" tabIndex={-1} onClick={() => s.toggleStep(x.id)}><span><span className="line">{x.title}</span></span>{(x.stretch || x.done || today) && <small>{x.done && x.doneDay ? `done on day ${x.doneDay}` : today ? 'on today’s list' : 'stretch step'}</small>}</button>
+      <span className="tools">{!x.done && !today && <button className="tag" onClick={() => s.stepToday(x.id)}>Do today</button>}<button onClick={() => s.removeStep(x.id)} aria-label={`Delete ${x.title}`}><Icon n="trash" s={18} /></button></span>
+    </li>
+  );
+}
 function GoalCard({ g, goal }: { g: GameState; goal: Goal }) {
   const s = useStore(); const p = E.goalProgress(goal), pct = Math.round(p * 100); const [edit, setEdit] = useState(false);
   return (
@@ -54,15 +65,10 @@ function GoalCard({ g, goal }: { g: GameState; goal: Goal }) {
       {edit ? <input className="edit big" autoFocus defaultValue={goal.title} maxLength={120} aria-label="Edit goal" onBlur={(e) => { s.editGoal(goal.id, e.target.value); setEdit(false); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
         : <header><h2>{goal.title}</h2><button className="ghost" onClick={() => setEdit(true)} aria-label={`Edit goal ${goal.title}`}><Icon n="pen" s={18} /></button>{g.goals.length > 1 && <button className="ghost" onClick={() => s.removeGoal(goal.id)} aria-label={`Delete goal ${goal.title}`}><Icon n="trash" s={18} /></button>}</header>}
       <div className="bar" role="progressbar" aria-label={goal.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{ width: `${p * 100}%` }} /><span>{goal.completedDay ? `Done on day ${goal.completedDay}` : `${pct}% done`}</span></div>
-      <ul className="strips">
-        {goal.steps.map((x) => { const today = g.tasks.some((t) => t.stepId === x.id && t.day === E.listDay(g.season)); return (
-          <li key={x.id} className={`strip ${x.done ? 'done' : ''}`}>
-            <button className="hole" role="checkbox" aria-checked={x.done} aria-label={x.title} onClick={() => s.toggleStep(x.id)}>{x.done && <Icon n="tick" s={18} />}</button>
-            <button className="title" tabIndex={-1} onClick={() => s.toggleStep(x.id)}><span>{x.title}</span>{(x.stretch || x.done || today) && <small>{x.done && x.doneDay ? `done on day ${x.doneDay}` : today ? 'on today’s list' : 'stretch step'}</small>}</button>
-            <span className="tools">{!x.done && !today && <button className="tag" onClick={() => s.stepToday(x.id)}>Do today</button>}<button onClick={() => s.removeStep(x.id)} aria-label={`Delete ${x.title}`}><Icon n="trash" s={18} /></button></span>
-          </li>); })}
+      <Strips>
+        {goal.steps.map((x) => <Step key={x.id} g={g} x={x} />)}
         <AddStrip placeholder={goal.completedDay ? 'Add a stretch step' : 'Add a step'} onAdd={(t) => s.addStep(goal.id, t)} />
-      </ul>
+      </Strips>
     </article>
   );
 }
